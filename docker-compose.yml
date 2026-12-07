@@ -7,7 +7,7 @@ services:
       POSTGRES_USER: hotel
       POSTGRES_PASSWORD: hotel
     ports:
-      - "5432:5432"
+      - "5433:5432"  # 5433 on the host so a local Postgres install on 5432 does not clash
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
