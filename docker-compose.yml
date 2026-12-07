@@ -1,0 +1,19 @@
+# Local development database only. Production uses Amazon RDS for PostgreSQL.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: hotel
+      POSTGRES_USER: hotel
+      POSTGRES_PASSWORD: hotel
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hotel -d hotel"]
+      interval: 5s
+      retries: 10
+
+volumes:
+  pgdata:
