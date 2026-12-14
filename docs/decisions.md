@@ -31,3 +31,25 @@ downgrading to a cheaper stay at the last minute. One rule for both flows is eas
 **Where:** `backend/apps/modifications/policy.py`, which reuses the cancellation policy's
 check-in time and notice window. The change page shows every room type for the new dates with
 its availability, new total and difference, so the guest can compare before choosing.
+
+## Paying for an upgrade (#25)
+
+**Decision:** when a change costs more, the new stay is held first, as a `held` reservation linked
+to the original, under the same 15-minute hold and no-overlap rules as a new booking. The guest
+then pays the difference. When the payment succeeds, one transaction confirms the new reservation
+and cancels the original, as long as the original is still confirmed. Otherwise the payment is
+refunded. Other rules:
+
+- A reservation can have only one pending upgrade at a time.
+- A failed payment keeps the hold so the guest can retry. The hold is released when it expires or
+  the guest leaves, and the original is never touched.
+- Cancelling the original also releases its pending upgrade and cancels that payment.
+- A change that keeps the same room and shares nights with the original is only offered when it
+  costs the same or less, and is made in place, because the hold can't overlap the original.
+
+**Why:** holding first means the guest never pays for a room someone else takes in the meantime,
+and the original stay is safe until the new one is paid for.
+
+**Alternatives considered:** changing the reservation first and charging afterwards, which leaves a
+changed stay unpaid if the payment fails; and letting an upgrade hold overlap its own original,
+which needed extra rules to stop two pending upgrades double-booking a room.
