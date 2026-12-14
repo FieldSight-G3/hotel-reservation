@@ -1,0 +1,116 @@
+# After Booking API contract (#22 to #25)
+
+What the My reservations, Cancel and Change Reservation pages send and expect back. The frontend
+for these is built and tested against this contract with a mocked API, so the backend only has to
+match it. The rules behind the amounts are in `docs/decisions.md`.
+
+## Conventions
+
+- Session cookie sign-in. Unsafe methods send the `X-CSRFToken` header.
+- Dates are `YYYY-MM-DD`. Timestamps are ISO 8601 with a time zone.
+- Money is a decimal string with two places, for example `"540.00"`. Never a float.
+- A guest only ever sees their own reservations. Someone else's id returns `404`, not `403`, so ids
+  can't be probed.
+- Errors use one shape:
+
+```json
+{ "error": { "code": "modification_not_allowed", "message": "This reservation can no longer be changed." } }
+```
+
+## Reservation object
+
+Returned by the list, the detail and the change endpoints.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | number | |
+| `room_type_id` | number | |
+| `room_type_name` | string | |
+| `room_number` | string | |
+| `check_in`, `check_out` | date | |
+| `num_guests` | number | |
+| `total_price` | money | What the guest has paid for this stay. |
+| `status` | string | `held`, `confirmed`, `cancelled` or `expired`. |
+| `can_cancel` | boolean | From `refund_for_cancellation` not raising. Hides the Cancel button. |
+| `refund_if_cancelled` | money | From `refund_for_cancellation` at request time. Shown before confirming. |
+| `can_modify` | boolean | From `ensure_modifiable` not raising. Hides the Change button. |
+
+## `GET /api/me/reservations/?when=upcoming|past` (#22)
+
+The signed-in guest's reservations.
+
+- `upcoming`: check-out is today or later and the status is `held` or `confirmed`. Soonest first.
+- `past`: everything else. Most recent first.
+
+Returns a list of reservation objects. A missing or unknown `when` returns `400`.
+
+## `GET /api/me/reservations/{id}/` (#24)
+
+One reservation object.
+
+## `POST /api/reservations/{id}/cancel/` (#23)
+
+No body. Applies `refund_for_cancellation`, issues the Stripe refund, then sets the status to
+`cancelled`. Cancelling a reservation with a pending upgrade hold also releases that hold.
+
+Returns the reservation object plus `refund` (money).
+
+| Error | HTTP | When |
+|---|---|---|
+| `cancellation_not_allowed` | 409 | Check-in time has passed, or it's already cancelled or expired. |
+
+## `GET /api/reservations/{id}/modify-options/?check_in=&check_out=&guests=` (#24)
+
+Every room type for the requested stay, one object each:
+
+| Field | Type | Notes |
+|---|---|---|
+| `room_type_id`, `room_type_name` | | |
+| `max_guests` | number | The room type's capacity. |
+| `available` | boolean | A room of this type is free for the whole stay. |
+| `new_total` | money or null | Null when not available. |
+| `difference` | money or null | From `price_difference`: positive to pay, negative to refund, `"0.00"` when nothing changes or a cheaper change is inside 48 hours. |
+
+| Error | HTTP | When |
+|---|---|---|
+| `modification_not_allowed` | 409 | From `ensure_modifiable`. |
+| `validation_error` | 400 | From `validate_stay`, with its message. |
+
+## `PATCH /api/reservations/{id}/` (#25)
+
+Body:
+
+```json
+{ "room_type_id": 3, "check_in": "2027-01-05", "check_out": "2027-01-08", "guests": 2 }
+```
+
+Runs the same checks as modify-options inside a transaction, then:
+
+- Same price or cheaper: changes the reservation in place, refunding the difference when
+  `price_difference` says so. Returns:
+
+```json
+{ "result": "changed", "reservation": { "...": "reservation object" }, "refund": "90.00" }
+```
+
+- More expensive: holds the new stay as a `held` reservation linked to the original, and returns
+  what the guest needs to pay. The original doesn't change until the payment succeeds. Returns:
+
+```json
+{ "result": "payment_required", "upgrade": { "id": 31, "amount_due": "60.00", "hold_expires_at": "2027-01-01T15:45:00-06:00" } }
+```
+
+| Error | HTTP | When |
+|---|---|---|
+| `modification_not_allowed` | 409 | From `ensure_modifiable`, including a reservation that already has a pending upgrade. |
+| `room_unavailable` | 409 | The room was taken between viewing options and confirming. |
+| `capacity_exceeded`, `validation_error` | 400 | From `validate_stay`. |
+
+## What we need from other issues
+
+- **#6 Reservation model:** the fields above, a link from an upgrade hold to the reservation it
+  replaces, the no-overlap constraint, and a way to ask whether a room type has a free room for a
+  stay and what it costs.
+- **#7 Payments:** a refund call that takes a payment, an amount and an idempotency key, and a
+  Payment Intent for an upgrade's amount due.
+- **#3 Sign-in and roles:** `IsOwnerOrAdmin` for the `/api/reservations/{id}/...` endpoints.
