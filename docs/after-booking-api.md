@@ -100,9 +100,14 @@ Runs the same checks as modify-options inside a transaction, then:
 { "result": "payment_required", "upgrade": { "id": 31, "amount_due": "60.00", "hold_expires_at": "2027-01-01T15:45:00-06:00" } }
 ```
 
+The guest pays the upgrade with `POST /api/payments/intents/` and the upgrade's `id` (from #7). To
+abandon it, the guest cancels the hold with `POST /api/reservations/{upgrade.id}/cancel/`. A held
+reservation hasn't been paid for, so there is nothing to refund.
+
 | Error | HTTP | When |
 |---|---|---|
-| `modification_not_allowed` | 409 | From `ensure_modifiable`, including a reservation that already has a pending upgrade. |
+| `modification_not_allowed` | 409 | From `ensure_modifiable`. |
+| `upgrade_pending` | 409 | The reservation already has a pending upgrade. |
 | `room_unavailable` | 409 | The room was taken between viewing options and confirming. |
 | `capacity_exceeded`, `validation_error` | 400 | From `validate_stay`. |
 
