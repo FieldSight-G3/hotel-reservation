@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 
 import { cancelErrorMessage, useCancelReservation } from '@/composables/useCancelReservation'
 import { formatDate, formatMoney } from '@/utils/format'
@@ -12,6 +12,12 @@ const keepButton = ref(null)
 const confirmButton = ref(null)
 
 onMounted(() => keepButton.value.focus())
+
+function refocusAfterFailure(pending) {
+  if (!pending && cancellation.isError.value) keepButton.value.focus()
+}
+
+watch(cancellation.isPending, refocusAfterFailure, { flush: 'post' })
 
 function confirmCancel() {
   cancellation.mutate(props.reservation.id, { onSuccess: () => emit('close') })

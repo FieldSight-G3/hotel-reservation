@@ -44,13 +44,17 @@ describe('Cancel reservation', () => {
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
   })
 
-  it('explains when the reservation can no longer be cancelled', async () => {
+  it('explains when the reservation can no longer be cancelled and refocuses Keep reservation', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 409 })))
-    const wrapper = mountCard(cancellableStay)
+    const wrapper = mountCard(cancellableStay, { attachTo: document.body })
     const dialog = await openDialog(wrapper)
-    await dialog.get('button.danger').trigger('click')
+    const [keepButton, confirmButton] = dialog.findAll('button')
+    confirmButton.element.focus()
+    await confirmButton.trigger('click')
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toBe('This reservation can no longer be cancelled.')
+    expect(document.activeElement).toBe(keepButton.element)
+    wrapper.unmount()
   })
 
   it('moves focus into the dialog, keeps Tab inside it and returns focus on Escape', async () => {
