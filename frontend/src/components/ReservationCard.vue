@@ -1,6 +1,7 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
+import CancelReservationDialog from '@/components/CancelReservationDialog.vue'
 import { countNights, formatDate, formatMoney, plural } from '@/utils/format'
 
 const statusLabels = {
@@ -13,6 +14,7 @@ const statusLabels = {
 const props = defineProps({ reservation: { type: Object, required: true } })
 
 const nights = computed(() => countNights(props.reservation.check_in, props.reservation.check_out))
+const showCancelDialog = ref(false)
 </script>
 
 <template>
@@ -26,6 +28,10 @@ const nights = computed(() => countNights(props.reservation.check_in, props.rese
     </p>
     <p>Room {{ reservation.room_number }}, {{ plural(reservation.num_guests, 'guest') }}</p>
     <p class="total">Total {{ formatMoney(reservation.total_price) }}</p>
+    <button v-if="reservation.can_cancel" type="button" class="cancel" @click="showCancelDialog = true">
+      Cancel reservation
+    </button>
+    <CancelReservationDialog v-if="showCancelDialog" :reservation="reservation" @close="showCancelDialog = false" />
   </article>
 </template>
 
@@ -60,5 +66,13 @@ const nights = computed(() => countNights(props.reservation.check_in, props.rese
 }
 .total {
   font-weight: 600;
+}
+.cancel {
+  padding: 0.4rem 0.9rem;
+  border: 1px solid #d92d20;
+  border-radius: 6px;
+  background: white;
+  color: #d92d20;
+  cursor: pointer;
 }
 </style>
