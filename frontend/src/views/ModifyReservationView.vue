@@ -1,7 +1,8 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
+import ConfirmChange from '@/components/ConfirmChange.vue'
 import RoomOption from '@/components/RoomOption.vue'
 import { stayProblem, useModifyOptions } from '@/composables/useModifyOptions'
 import { useMyReservation } from '@/composables/useMyReservations'
@@ -19,6 +20,21 @@ const stay = computed(() => ({
 }))
 const options = useModifyOptions(reservationId, stay)
 const problem = computed(() => stayProblem(stay.value))
+const chosen = ref(null)
+
+function isUnchanged(option) {
+  const current = reservation.value
+  return (
+    option.room_type_id === current.room_type_id &&
+    stay.value.check_in === current.check_in &&
+    stay.value.check_out === current.check_out &&
+    stay.value.guests === current.num_guests
+  )
+}
+
+function choose(option) {
+  chosen.value = { option, stay: { ...stay.value } }
+}
 
 function updateStay(field, value) {
   router.replace({ query: { ...route.query, [field]: value } })
@@ -35,6 +51,13 @@ function updateStay(field, value) {
     <h1>Change reservation</h1>
     <p v-if="isPending">Loading your reservation…</p>
     <p v-else-if="isError" role="alert">We couldn't load this reservation. Please try again.</p>
+    <ConfirmChange
+      v-else-if="chosen"
+      :reservation="reservation"
+      :option="chosen.option"
+      :stay="chosen.stay"
+      @back="chosen = null"
+    />
     <template v-else>
       <p class="current-stay">
         Now: {{ reservation.room_type_name }}, {{ formatDate(reservation.check_in) }} to
@@ -59,7 +82,12 @@ function updateStay(field, value) {
       <p v-else-if="options.isError.value" role="alert">We couldn't check availability. Please try again.</p>
       <ul v-else-if="options.data.value" class="option-list">
         <li v-for="option in options.data.value" :key="option.room_type_id">
-          <RoomOption :option="option" :is-current="option.room_type_id === reservation.room_type_id" />
+          <RoomOption
+            :option="option"
+            :is-current="option.room_type_id === reservation.room_type_id"
+            :can-choose="!isUnchanged(option)"
+            @choose="choose(option)"
+          />
         </li>
       </ul>
     </template>

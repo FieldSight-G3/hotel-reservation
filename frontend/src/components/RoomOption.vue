@@ -3,8 +3,10 @@ import { differenceLabel, formatMoney, plural } from '@/utils/format'
 
 defineProps({
   option: { type: Object, required: true },
-  isCurrent: { type: Boolean, default: false }
+  isCurrent: { type: Boolean, default: false },
+  canChoose: { type: Boolean, default: true }
 })
+const emit = defineEmits(['choose'])
 </script>
 
 <template>
@@ -18,6 +20,9 @@ defineProps({
     <template v-else>
       <p class="total">New total {{ formatMoney(option.new_total) }}</p>
       <p class="difference">{{ differenceLabel(option.difference) }}</p>
+      <button v-if="canChoose" type="button" @click="emit('choose')">
+        Choose {{ option.room_type_name }}
+      </button>
     </template>
   </article>
 </template>
