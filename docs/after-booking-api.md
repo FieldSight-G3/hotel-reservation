@@ -71,10 +71,19 @@ Every room type for the requested stay, one object each:
 | `new_total` | money or null | Null when not available. |
 | `difference` | money or null | From `price_difference`: positive to pay, negative to refund, `"0.00"` when nothing changes or a cheaper change is inside 48 hours. |
 
+Options are per room type, not per room. An option comes back with `available: false` and null
+`new_total` and `difference` when:
+
+- the room type can't fit the guest count. This is per option, not a `capacity_exceeded` error,
+  so the guest still sees the room types that fit; or
+- the only free room of this type is the guest's current room and the change shares nights with
+  the current stay and costs more. That change can't be held, because the hold would overlap the
+  original (see "Paying for an upgrade" in `docs/decisions.md`).
+
 | Error | HTTP | When |
 |---|---|---|
 | `modification_not_allowed` | 409 | From `ensure_modifiable`. |
-| `validation_error` | 400 | From `validate_stay`, with its message. |
+| `validation_error` | 400 | Bad dates or guest count, from `validate_stay`, with its message. |
 
 ## `PATCH /api/reservations/{id}/` (#25)
 
@@ -109,7 +118,8 @@ reservation hasn't been paid for, so there is nothing to refund.
 | `modification_not_allowed` | 409 | From `ensure_modifiable`. |
 | `upgrade_pending` | 409 | The reservation already has a pending upgrade. |
 | `room_unavailable` | 409 | The room was taken between viewing options and confirming. |
-| `capacity_exceeded`, `validation_error` | 400 | From `validate_stay`. |
+| `capacity_exceeded` | 400 | The chosen room type can't fit the guest count. |
+| `validation_error` | 400 | Bad dates or guest count, from `validate_stay`, with its message. |
 
 ## What we need from other issues
 
