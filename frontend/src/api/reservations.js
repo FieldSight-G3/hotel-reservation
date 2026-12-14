@@ -34,6 +34,17 @@ export function fetchModifyOptions(id, stay) {
 }
 
 /**
+ * Change one of the signed-in guest's reservations to a new stay. The server applies the change policy.
+ * @param {number} id Reservation being changed.
+ * @param {{room_type_id: number, check_in: string, check_out: string, guests: number}} change The new stay.
+ * @returns {Promise<object>} `{result: 'changed', reservation, refund}` when the change is made, or
+ *   `{result: 'payment_required', upgrade}` when the new stay costs more and is held until it's paid.
+ */
+export function modifyReservation(id, change) {
+  return apiFetch(`/api/reservations/${id}/`, { method: 'PATCH', body: JSON.stringify(change) })
+}
+
+/**
  * Cancel one of the signed-in guest's reservations. The server applies the cancellation policy.
  * @param {number} id Reservation id.
  * @returns {Promise<object>} The cancelled reservation, including the refund amount.
