@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
+import { useCancelReservation } from '@/composables/useCancelReservation'
 import { modifyErrorMessage, useModifyReservation } from '@/composables/useModifyReservation'
 import { differenceLabel, formatDate, formatMoney, formatTime, plural } from '@/utils/format'
 
@@ -13,6 +14,7 @@ const props = defineProps({
 const emit = defineEmits(['back'])
 
 const change = useModifyReservation()
+const keepCurrent = useCancelReservation()
 const heading = ref(null)
 const result = computed(() => change.data.value)
 const difference = computed(() => Number(props.option.difference))
@@ -28,6 +30,10 @@ onMounted(() => heading.value.focus())
 function confirmChange() {
   const newStay = { room_type_id: props.option.room_type_id, ...props.stay }
   change.mutate({ id: props.reservation.id, change: newStay })
+}
+
+function keepCurrentRoom() {
+  keepCurrent.mutate(result.value.upgrade.id)
 }
 </script>
 
@@ -59,6 +65,10 @@ function confirmChange() {
       </p>
       <RouterLink to="/account/reservations">Back to my reservations</RouterLink>
     </template>
+    <template v-else-if="keepCurrent.isSuccess.value">
+      <p role="status">Your current reservation is unchanged.</p>
+      <RouterLink to="/account/reservations">Back to my reservations</RouterLink>
+    </template>
     <template v-else>
       <p role="status">
         Your new room is held until {{ formatTime(result.upgrade.hold_expires_at) }}. Pay
@@ -66,6 +76,12 @@ function confirmChange() {
         reservation stays as it is.
       </p>
       <!-- The Stripe Payment Element for the upgrade goes here once the payment service (#7) lands. -->
+      <p v-if="keepCurrent.isError.value" role="alert">
+        We couldn't release the held room. Please try again.
+      </p>
+      <button type="button" :disabled="keepCurrent.isPending.value" @click="keepCurrentRoom">
+        Keep my current room
+      </button>
     </template>
   </section>
 </template>
