@@ -1,4 +1,6 @@
 <script setup>
+import { onMounted, ref } from 'vue'
+
 import { cancelErrorMessage, useCancelReservation } from '@/composables/useCancelReservation'
 import { formatDate, formatMoney } from '@/utils/format'
 
@@ -6,15 +8,36 @@ const props = defineProps({ reservation: { type: Object, required: true } })
 const emit = defineEmits(['close'])
 
 const cancellation = useCancelReservation()
+const keepButton = ref(null)
+const confirmButton = ref(null)
+
+onMounted(() => keepButton.value.focus())
 
 function confirmCancel() {
   cancellation.mutate(props.reservation.id, { onSuccess: () => emit('close') })
+}
+
+function switchFocus(event) {
+  event.preventDefault()
+  const nextButton = document.activeElement === keepButton.value ? confirmButton.value : keepButton.value
+  nextButton.focus()
+}
+
+function closeOnEscape() {
+  if (!cancellation.isPending.value) emit('close')
 }
 </script>
 
 <template>
   <div class="backdrop">
-    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="cancel-title">
+    <div
+      class="dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="cancel-title"
+      @keydown.esc="closeOnEscape"
+      @keydown.tab="switchFocus"
+    >
       <h2 id="cancel-title">Cancel this reservation?</h2>
       <p>
         {{ reservation.room_type_name }}, {{ formatDate(reservation.check_in) }} to
@@ -23,8 +46,16 @@ function confirmCancel() {
       <p class="refund">Refund: {{ formatMoney(reservation.refund_if_cancelled) }}</p>
       <p v-if="cancellation.isError.value" role="alert">{{ cancelErrorMessage(cancellation.error.value) }}</p>
       <div class="actions">
-        <button type="button" :disabled="cancellation.isPending.value" @click="emit('close')">Keep reservation</button>
-        <button type="button" class="danger" :disabled="cancellation.isPending.value" @click="confirmCancel">
+        <button ref="keepButton" type="button" :disabled="cancellation.isPending.value" @click="emit('close')">
+          Keep reservation
+        </button>
+        <button
+          ref="confirmButton"
+          type="button"
+          class="danger"
+          :disabled="cancellation.isPending.value"
+          @click="confirmCancel"
+        >
           {{ cancellation.isPending.value ? 'Cancelling…' : 'Cancel reservation' }}
         </button>
       </div>

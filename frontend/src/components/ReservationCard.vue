@@ -15,6 +15,12 @@ const props = defineProps({ reservation: { type: Object, required: true } })
 
 const nights = computed(() => countNights(props.reservation.check_in, props.reservation.check_out))
 const showCancelDialog = ref(false)
+const cancelButton = ref(null)
+
+function closeCancelDialog() {
+  showCancelDialog.value = false
+  cancelButton.value?.focus()
+}
 </script>
 
 <template>
@@ -28,10 +34,16 @@ const showCancelDialog = ref(false)
     </p>
     <p>Room {{ reservation.room_number }}, {{ plural(reservation.num_guests, 'guest') }}</p>
     <p class="total">Total {{ formatMoney(reservation.total_price) }}</p>
-    <button v-if="reservation.can_cancel" type="button" class="cancel" @click="showCancelDialog = true">
+    <button
+      v-if="reservation.can_cancel"
+      ref="cancelButton"
+      type="button"
+      class="cancel"
+      @click="showCancelDialog = true"
+    >
       Cancel reservation
     </button>
-    <CancelReservationDialog v-if="showCancelDialog" :reservation="reservation" @close="showCancelDialog = false" />
+    <CancelReservationDialog v-if="showCancelDialog" :reservation="reservation" @close="closeCancelDialog" />
   </article>
 </template>
 

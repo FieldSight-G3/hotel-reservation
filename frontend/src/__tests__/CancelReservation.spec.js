@@ -17,9 +17,10 @@ const cancellableStay = {
   refund_if_cancelled: '540.00'
 }
 
-function mountCard(reservation) {
+function mountCard(reservation, options = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return mount(ReservationCard, { props: { reservation }, global: { plugins: [[VueQueryPlugin, { queryClient }]] } })
+  const global = { plugins: [[VueQueryPlugin, { queryClient }]] }
+  return mount(ReservationCard, { props: { reservation }, global, ...options })
 }
 
 async function openDialog(wrapper) {
@@ -50,6 +51,19 @@ describe('Cancel reservation', () => {
     await dialog.get('button.danger').trigger('click')
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toBe('This reservation can no longer be cancelled.')
+  })
+
+  it('moves focus into the dialog, keeps Tab inside it and returns focus on Escape', async () => {
+    const wrapper = mountCard(cancellableStay, { attachTo: document.body })
+    const dialog = await openDialog(wrapper)
+    const [keepButton, confirmButton] = dialog.findAll('button')
+    expect(document.activeElement).toBe(keepButton.element)
+    await dialog.trigger('keydown', { key: 'Tab' })
+    expect(document.activeElement).toBe(confirmButton.element)
+    await dialog.trigger('keydown', { key: 'Escape' })
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(wrapper.get('button.cancel').element)
+    wrapper.unmount()
   })
 
   it('hides the cancel button when the policy no longer allows it', () => {
