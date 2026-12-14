@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { useCancelReservation } from '@/composables/useCancelReservation'
@@ -16,6 +16,9 @@ const emit = defineEmits(['back'])
 const change = useModifyReservation()
 const keepCurrent = useCancelReservation()
 const heading = ref(null)
+const backButton = ref(null)
+const keepButton = ref(null)
+const statusMessage = ref(null)
 const result = computed(() => change.data.value)
 const difference = computed(() => Number(props.option.difference))
 const noRefundInsideWindow = computed(
@@ -26,6 +29,21 @@ const confirmLabel = computed(() =>
 )
 
 onMounted(() => heading.value.focus())
+
+function focusAfterConfirm(pending) {
+  if (pending) return
+  if (change.isError.value) backButton.value.focus()
+  else if (result.value) statusMessage.value.focus()
+}
+
+function focusAfterKeep(pending) {
+  if (pending) return
+  if (keepCurrent.isError.value) keepButton.value.focus()
+  else if (keepCurrent.isSuccess.value) statusMessage.value.focus()
+}
+
+watch(change.isPending, focusAfterConfirm, { flush: 'post' })
+watch(keepCurrent.isPending, focusAfterKeep, { flush: 'post' })
 
 function confirmChange() {
   const newStay = { room_type_id: props.option.room_type_id, ...props.stay }
@@ -50,14 +68,16 @@ function keepCurrentRoom() {
       <p v-if="noRefundInsideWindow">Changes made less than 48 hours before check-in aren't refunded.</p>
       <p v-if="change.isError.value" role="alert">{{ modifyErrorMessage(change.error.value) }}</p>
       <div class="actions">
-        <button type="button" :disabled="change.isPending.value" @click="emit('back')">Back</button>
+        <button ref="backButton" type="button" :disabled="change.isPending.value" @click="emit('back')">
+          Back
+        </button>
         <button type="button" class="primary" :disabled="change.isPending.value" @click="confirmChange">
           {{ confirmLabel }}
         </button>
       </div>
     </template>
     <template v-else-if="result.result === 'changed'">
-      <p role="status">
+      <p ref="statusMessage" role="status" tabindex="-1">
         Your reservation has been changed.
         <template v-if="Number(result.refund) > 0">
           {{ formatMoney(result.refund) }} will be refunded to your card.
@@ -66,11 +86,11 @@ function keepCurrentRoom() {
       <RouterLink to="/account/reservations">Back to my reservations</RouterLink>
     </template>
     <template v-else-if="keepCurrent.isSuccess.value">
-      <p role="status">Your current reservation is unchanged.</p>
+      <p ref="statusMessage" role="status" tabindex="-1">Your current reservation is unchanged.</p>
       <RouterLink to="/account/reservations">Back to my reservations</RouterLink>
     </template>
     <template v-else>
-      <p role="status">
+      <p ref="statusMessage" role="status" tabindex="-1">
         Your new room is held until {{ formatTime(result.upgrade.hold_expires_at) }}. Pay
         {{ formatMoney(result.upgrade.amount_due) }} to finish the change. Until then, your current
         reservation stays as it is.
@@ -79,7 +99,12 @@ function keepCurrentRoom() {
       <p v-if="keepCurrent.isError.value" role="alert">
         We couldn't release the held room. Please try again.
       </p>
-      <button type="button" :disabled="keepCurrent.isPending.value" @click="keepCurrentRoom">
+      <button
+        ref="keepButton"
+        type="button"
+        :disabled="keepCurrent.isPending.value"
+        @click="keepCurrentRoom"
+      >
         Keep my current room
       </button>
     </template>

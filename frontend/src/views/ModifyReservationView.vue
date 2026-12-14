@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import ConfirmChange from '@/components/ConfirmChange.vue'
@@ -21,6 +21,7 @@ const stay = computed(() => ({
 const options = useModifyOptions(reservationId, stay)
 const problem = computed(() => stayProblem(stay.value))
 const chosen = ref(null)
+const optionList = ref(null)
 
 function isUnchanged(option) {
   const current = reservation.value
@@ -34,6 +35,12 @@ function isUnchanged(option) {
 
 function choose(option) {
   chosen.value = { option, stay: { ...stay.value } }
+}
+
+async function backToOptions() {
+  chosen.value = null
+  await nextTick()
+  optionList.value?.focus()
 }
 
 function updateStay(field, value) {
@@ -56,7 +63,7 @@ function updateStay(field, value) {
       :reservation="reservation"
       :option="chosen.option"
       :stay="chosen.stay"
-      @back="chosen = null"
+      @back="backToOptions"
     />
     <template v-else>
       <p class="current-stay">
@@ -80,7 +87,7 @@ function updateStay(field, value) {
       <p v-if="problem" role="status">{{ problem }}</p>
       <p v-else-if="options.isLoading.value">Checking availability…</p>
       <p v-else-if="options.isError.value" role="alert">We couldn't check availability. Please try again.</p>
-      <ul v-else-if="options.data.value" class="option-list">
+      <ul v-else-if="options.data.value" ref="optionList" class="option-list" tabindex="-1">
         <li v-for="option in options.data.value" :key="option.room_type_id">
           <RoomOption
             :option="option"
