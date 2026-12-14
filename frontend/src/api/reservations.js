@@ -12,3 +12,12 @@ import { apiFetch } from '@/api/client'
 export function fetchMyReservations(when) {
   return apiFetch(`/api/me/reservations/?when=${when}`)
 }
+
+/**
+ * Cancel one of the signed-in guest's reservations. The server applies the cancellation policy.
+ * @param {number} id Reservation id.
+ * @returns {Promise<object>} The cancelled reservation, including the refund amount.
+ */
+export function cancelReservation(id) {
+  return apiFetch(`/api/reservations/${id}/cancel/`, { method: 'POST' })
+}
