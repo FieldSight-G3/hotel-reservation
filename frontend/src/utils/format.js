@@ -4,6 +4,7 @@
  */
 
 const dateFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' })
+const timeFormat = new Intl.DateTimeFormat('en-US', { timeStyle: 'short' })
 const moneyFormat = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 
 /**
@@ -23,6 +24,15 @@ export function parseDate(isoDate) {
  */
 export function formatDate(isoDate) {
   return dateFormat.format(parseDate(isoDate))
+}
+
+/**
+ * Format an API timestamp as a local time of day, for example "3:45 PM".
+ * @param {string} isoTimestamp Timestamp from the API.
+ * @returns {string} The formatted time.
+ */
+export function formatTime(isoTimestamp) {
+  return timeFormat.format(new Date(isoTimestamp))
 }
 
 /**
