@@ -12,7 +12,7 @@ const myReservationsRoute = {
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
-  routes: [{ path: '/', name: 'home', component: HomeView }, myReservationsRoute],
+  routes: [{ path: '/', name: 'home', component: HomeView }, myReservationsRoute]
 })
 
 export default router
