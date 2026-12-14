@@ -17,3 +17,17 @@ both call it, so the refund the guest sees is the refund they get.
 
 **Alternatives considered:** a partial refund (for example 50%) inside 48 hours, or different
 windows per room type. Both add rules guests have to read, with little benefit for this project.
+
+## Changing a reservation (#24, #25)
+
+**Decision:** only confirmed reservations can be changed, and only before check-in time. When the
+new stay costs more, the guest pays the full difference. When it costs less, the difference is
+refunded with at least 48 hours' notice (the cancellation window), and nothing is refunded inside
+that window.
+
+**Why:** using the cancellation window stops a guest from avoiding the no-refund rule by
+downgrading to a cheaper stay at the last minute. One rule for both flows is easier to explain.
+
+**Where:** `backend/apps/modifications/policy.py`, which reuses the cancellation policy's
+check-in time and notice window. The change page shows every room type for the new dates with
+its availability, new total and difference, so the guest can compare before choosing.
