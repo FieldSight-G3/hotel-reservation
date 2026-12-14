@@ -33,9 +33,10 @@ const options = [
   roomOption(4, 'Penthouse', 4, null, null)
 ]
 
-function stubApi(changeResponse = new Response('{}', { status: 200 })) {
+function stubApi(changeResponse = new Response('{}', { status: 200 }), cancelResponse = jsonResponse({})) {
   const fetchMock = vi.fn((url, init) => {
     if (init?.method === 'PATCH') return Promise.resolve(changeResponse)
+    if (init?.method === 'POST') return Promise.resolve(cancelResponse)
     const body = url.includes('modify-options') ? options : reservation
     return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }))
   })
@@ -60,12 +61,16 @@ async function chooseRoom(wrapper, name) {
   await button.trigger('click')
 }
 
+function buttonNamed(wrapper, label) {
+  return wrapper.findAll('button').find((button) => button.text() === label)
+}
+
 async function confirm(wrapper) {
   await wrapper.get('button.primary').trigger('click')
   await flushPromises()
 }
 
-async function mountAt(url) {
+async function mountAt(url, mountOptions = {}) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -76,7 +81,8 @@ async function mountAt(url) {
   router.push(url)
   await router.isReady()
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const wrapper = mount(ModifyReservationView, { global: { plugins: [router, [VueQueryPlugin, { queryClient }]] } })
+  const plugins = [router, [VueQueryPlugin, { queryClient }]]
+  const wrapper = mount(ModifyReservationView, { global: { plugins }, ...mountOptions })
   await flushPromises()
   return { wrapper, router }
 }
@@ -173,5 +179,65 @@ describe('ModifyReservationView', () => {
     )
     await wrapper.findAll('button').find((button) => button.text() === 'Back').trigger('click')
     expect(wrapper.find('.option-list').exists()).toBe(true)
+  })
+
+  it('releases the held room when the guest keeps the current one', async () => {
+    const upgrade = { id: 31, amount_due: '60.00', hold_expires_at: '2027-01-01T15:45:00' }
+    const fetchMock = stubApi(jsonResponse({ result: 'payment_required', upgrade }))
+    const { wrapper } = await mountAt('/account/reservations/7/modify')
+    await chooseRoom(wrapper, 'Junior Suite')
+    await confirm(wrapper)
+    await buttonNamed(wrapper, 'Keep my current room').trigger('click')
+    await flushPromises()
+    const cancelRequests = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')
+    expect(cancelRequests.map(([url]) => url)).toEqual(['/api/reservations/31/cancel/'])
+    expect(wrapper.get('[role="status"]').text()).toBe('Your current reservation is unchanged.')
+    expect(wrapper.find('a[href="/account/reservations"]').exists()).toBe(true)
+  })
+
+  it('says so when the held room could not be released', async () => {
+    const upgrade = { id: 31, amount_due: '60.00', hold_expires_at: '2027-01-01T15:45:00' }
+    stubApi(jsonResponse({ result: 'payment_required', upgrade }), jsonResponse({}, 500))
+    const { wrapper } = await mountAt('/account/reservations/7/modify')
+    await chooseRoom(wrapper, 'Junior Suite')
+    await confirm(wrapper)
+    await buttonNamed(wrapper, 'Keep my current room').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toBe("We couldn't release the held room. Please try again.")
+    expect(wrapper.get('[role="status"]').text()).toContain('held until 3:45 PM')
+  })
+
+  it('explains a change that is already waiting for payment', async () => {
+    const pending = { error: { code: 'upgrade_pending', message: 'Pending.' } }
+    stubApi(jsonResponse(pending, 409))
+    const { wrapper } = await mountAt('/account/reservations/7/modify')
+    await chooseRoom(wrapper, 'Junior Suite')
+    await confirm(wrapper)
+    expect(wrapper.get('[role="alert"]').text()).toBe(
+      'You already have a change waiting for payment. Finish or cancel it first.'
+    )
+  })
+
+  it('moves focus to the result after a confirmed change', async () => {
+    const changed = { result: 'changed', reservation, refund: '90.00' }
+    stubApi(jsonResponse(changed))
+    const { wrapper } = await mountAt('/account/reservations/7/modify', { attachTo: document.body })
+    await chooseRoom(wrapper, 'Standard Queen')
+    await confirm(wrapper)
+    expect(document.activeElement).toBe(wrapper.get('[role="status"]').element)
+    wrapper.unmount()
+  })
+
+  it('moves focus to Back after a failed change and to the room options after Back', async () => {
+    const taken = { error: { code: 'room_unavailable', message: 'Taken.' } }
+    stubApi(jsonResponse(taken, 409))
+    const { wrapper } = await mountAt('/account/reservations/7/modify', { attachTo: document.body })
+    await chooseRoom(wrapper, 'Junior Suite')
+    await confirm(wrapper)
+    expect(document.activeElement).toBe(buttonNamed(wrapper, 'Back').element)
+    await buttonNamed(wrapper, 'Back').trigger('click')
+    await flushPromises()
+    expect(document.activeElement).toBe(wrapper.get('.option-list').element)
+    wrapper.unmount()
   })
 })
