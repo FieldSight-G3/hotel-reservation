@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
+import { RouterLink } from 'vue-router'
 
 import CancelReservationDialog from '@/components/CancelReservationDialog.vue'
 import { countNights, formatDate, formatMoney, plural } from '@/utils/format'
@@ -34,6 +35,9 @@ function closeCancelDialog() {
     </p>
     <p>Room {{ reservation.room_number }}, {{ plural(reservation.num_guests, 'guest') }}</p>
     <p class="total">Total {{ formatMoney(reservation.total_price) }}</p>
+    <RouterLink v-if="reservation.can_modify" class="change" :to="`/account/reservations/${reservation.id}/modify`">
+      Change reservation
+    </RouterLink>
     <button
       v-if="reservation.can_cancel"
       ref="cancelButton"
@@ -78,6 +82,15 @@ function closeCancelDialog() {
 }
 .total {
   font-weight: 600;
+}
+.change {
+  display: inline-block;
+  margin-right: 0.5rem;
+  padding: 0.4rem 0.9rem;
+  border: 1px solid #1d2939;
+  border-radius: 6px;
+  color: #1d2939;
+  text-decoration: none;
 }
 .cancel {
   padding: 0.4rem 0.9rem;
