@@ -47,6 +47,18 @@ export function plural(count, word) {
 }
 
 /**
+ * Describe a price difference for a guest, for example "You pay $60.00 more".
+ * @param {string | number} difference Positive to charge, negative to refund.
+ * @returns {string} The description.
+ */
+export function differenceLabel(difference) {
+  const amount = Number(difference)
+  if (amount > 0) return `You pay ${formatMoney(amount)} more`
+  if (amount < 0) return `You get ${formatMoney(-amount)} back`
+  return 'No change in price'
+}
+
+/**
  * Format an API money amount (a decimal string such as "240.00") as US dollars.
  * @param {string | number} amount Amount from the API.
  * @returns {string} The formatted amount, for example "$240.00".
