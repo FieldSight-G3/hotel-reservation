@@ -4,12 +4,16 @@ A stay covers ``check_in`` up to but not including ``check_out``, so one guest c
 the same day the next one checks in. Only held and confirmed reservations take a room. The
 capacity and room block rules read other tables, so they are triggers in migrations
 ``0002_capacity_trigger`` and ``0003_room_block_trigger`` rather than constraints here.
+``Reservation.clean`` checks the same rules first, so a form such as the admin's can show an
+error instead of failing on save; the database stays the real guarantee.
 """
 
 from django.conf import settings
 from django.contrib.postgres.constraints import ExclusionConstraint
 from django.contrib.postgres.fields import DateRangeField, RangeOperators
+from django.core.exceptions import ValidationError
 from django.db import models
+from django.utils import timezone
 
 
 def date_range(start: str, end: str) -> models.Func:
@@ -88,3 +92,32 @@ class Reservation(models.Model):
     def __str__(self) -> str:
         """Return the room, dates and status."""
         return f"{self.room} from {self.check_in} to {self.check_out} ({self.status})"
+
+    def clean(self) -> None:
+        """Check that a held or confirmed stay fits its room and the room is free for it.
+
+        Fields that failed their own validation may be missing, so each check runs only when
+        the fields it needs are set.
+
+        Raises:
+            ValidationError: If another stay or a room block overlaps this one, or it has more
+                guests than the room holds.
+
+        """
+        # Imported here because the availability service imports this module.
+        from apps.reservations.availability import overlapping_blocks, overlapping_reservations
+        if self.status not in self.ACTIVE_STATUSES or self.room_id is None:
+            return
+        room, check_in, check_out = self.room, self.check_in, self.check_out
+        errors = {}
+        if check_in and check_out and check_in < check_out:
+            if overlapping_reservations(room, check_in, check_out, ignoring=self).exists():
+                errors["room"] = f"{room} is already held or booked for some of these nights."
+            elif overlapping_blocks(room, check_in, check_out).exists():
+                errors["room"] = f"{room} is blocked for some of these nights."
+        capacity = room.room_type.max_guests
+        stay_not_ended = check_out and check_out > timezone.localdate()
+        if self.num_guests and stay_not_ended and self.num_guests > capacity:
+            errors["num_guests"] = f"{room} holds at most {capacity} guests."
+        if errors:
+            raise ValidationError(errors)
