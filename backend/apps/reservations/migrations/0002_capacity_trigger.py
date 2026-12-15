@@ -3,10 +3,14 @@
 A check constraint can't read another table, so ``reservation_guests_within_capacity`` is
 enforced by three constraint triggers:
 
-- on reservations: a held or confirmed reservation can't have more guests than its room holds;
+- on reservations: a current or future held or confirmed reservation can't have more guests
+  than its room holds;
 - on room types: lowering ``max_guests`` can't leave a current or future active reservation
   over capacity;
 - on rooms: moving a room to another type can't do that either.
+
+Like the other two, the reservation trigger ignores stays that have already ended, so an ended
+stay that was left over a lowered capacity can still be saved.
 
 Each trigger locks the rows it reads, so two transactions can't each pass the check against
 the other's old values. The errors are check violations, which Django raises as IntegrityError.
@@ -37,9 +41,9 @@ END;
 $$ LANGUAGE plpgsql;
 
 CREATE CONSTRAINT TRIGGER reservation_guests_within_capacity
-AFTER INSERT OR UPDATE OF room_id, num_guests, status ON reservations_reservation
+AFTER INSERT OR UPDATE OF room_id, check_out, num_guests, status ON reservations_reservation
 FOR EACH ROW
-WHEN (NEW.status IN ('held', 'confirmed'))
+WHEN (NEW.status IN ('held', 'confirmed') AND NEW.check_out > current_date)
 EXECUTE FUNCTION reservation_guests_within_capacity();
 """
 

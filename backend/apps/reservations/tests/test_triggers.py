@@ -11,15 +11,15 @@ pytestmark = pytest.mark.django_db
 JAN_5 = date(2027, 1, 5)
 JAN_8 = date(2027, 1, 8)
 
-def test_reservation_over_capacity_is_rejected(room):
+def test_reservation_over_capacity_is_rejected(room, future):
     with pytest.raises(IntegrityError, match="capacity"), transaction.atomic():
-        make_reservation(room, JAN_5, JAN_8, num_guests=3)
+        make_reservation(room, future, future + timedelta(days=3), num_guests=3)
 
-def test_reservation_at_capacity_is_allowed(room):
-    assert make_reservation(room, JAN_5, JAN_8, num_guests=2).pk
+def test_reservation_at_capacity_is_allowed(room, future):
+    assert make_reservation(room, future, future + timedelta(days=3), num_guests=2).pk
 
-def test_adding_guests_over_capacity_is_rejected(room):
-    reservation = make_reservation(room, JAN_5, JAN_8, num_guests=2)
+def test_adding_guests_over_capacity_is_rejected(room, future):
+    reservation = make_reservation(room, future, future + timedelta(days=3), num_guests=2)
     reservation.num_guests = 3
     with pytest.raises(IntegrityError), transaction.atomic():
         reservation.save()
@@ -39,6 +39,28 @@ def test_lowering_capacity_ignores_finished_and_cancelled_stays(room, future):
     make_reservation(room, future, future + timedelta(days=2), num_guests=2, status="cancelled")
     room.room_type.max_guests = 1
     room.room_type.save()
+
+def test_ended_stay_over_a_lowered_capacity_can_still_be_saved(room):
+    # current_date is the database's date, so end the stay a couple of days back to be clear of
+    # any time zone difference with date.today().
+    today = date.today()
+    ended = make_reservation(
+        room, today - timedelta(days=5), today - timedelta(days=2), num_guests=2, status="confirmed"
+    )
+    room.room_type.max_guests = 1
+    room.room_type.save()
+    ended.save()
+
+def test_current_stay_over_a_lowered_capacity_cannot_be_saved(room):
+    today = date.today()
+    current = make_reservation(
+        room, today - timedelta(days=1), today + timedelta(days=2), num_guests=1, status="confirmed"
+    )
+    room.room_type.max_guests = 1
+    room.room_type.save()
+    current.num_guests = 2
+    with pytest.raises(IntegrityError, match="capacity"), transaction.atomic():
+        current.save()
 
 def test_moving_a_room_to_a_smaller_type_is_rejected(room, future):
     make_reservation(room, future, future + timedelta(days=2), num_guests=2)
