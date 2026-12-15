@@ -4,6 +4,7 @@ import pytest
 from django.test import Client
 
 from apps.catalog.models import RoomBlock
+from apps.reservations.hotel_time import normal_refund_deadline
 from apps.reservations.models import Reservation
 from apps.reservations.tests.conftest import make_account, make_block, make_guest, make_reservation
 
@@ -79,4 +80,22 @@ def test_admin_still_saves_a_valid_reservation(admin, room, future):
     form = reservation_form(room, future, future + timedelta(days=3), num_guests=2)
     response = admin.post("/admin/reservations/reservation/add/", form)
     assert response.status_code == 302
-    assert Reservation.objects.count() == 1
+    assert Reservation.objects.get().refund_deadline == normal_refund_deadline(future)
+
+@pytest.mark.parametrize(("deadline_date", "deadline_time"), [("2099-01-01", "12:00:00"), ("", "")])
+def test_admin_cannot_change_or_clear_the_refund_deadline(
+    admin, room, future, deadline_date, deadline_time
+):
+    reservation = make_reservation(room, future, future + timedelta(days=3), status="confirmed")
+    earlier = reservation.refund_deadline - timedelta(days=5)
+    Reservation.objects.filter(pk=reservation.pk).update(refund_deadline=earlier)
+    url = f"/admin/reservations/reservation/{reservation.pk}/change/"
+    assert "refund_deadline" not in admin.get(url).context["adminform"].form.fields
+    form = reservation_form(
+        room, future, future + timedelta(days=3), guest=reservation.guest.pk,
+        refund_deadline_0=deadline_date, refund_deadline_1=deadline_time
+    )
+    response = admin.post(url, form)
+    assert response.status_code == 302
+    reservation.refresh_from_db()
+    assert reservation.refund_deadline == earlier
