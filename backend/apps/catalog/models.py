@@ -1,12 +1,6 @@
 """Models for the hotel's rooms and what guests can book.
 
-Each room type has one nightly rate (no separate rate table). A room takes its guest capacity
-from its room type. A room block closes a room for a period set by a manager.
-
-The ``clean`` methods check room types, rooms and blocks against reservations, so a form such as
-the admin's can show an error instead of failing on save; the database triggers stay the real
-guarantee. They import the reservations app inside the method, so loading the catalog doesn't
-need it.
+The ``clean`` methods let a form show an error early; the database triggers are the real guarantee.
 """
 
 from django.core.exceptions import ValidationError
@@ -51,13 +45,8 @@ class RoomType(models.Model):
         return self.name
 
     def clean(self) -> None:
-        """Check that the guest limit still fits every held or confirmed stay that hasn't ended.
-
-        Raises:
-            ValidationError: If such a stay in one of this type's rooms has more guests than
-                ``max_guests``.
-
-        """
+        """Reject a guest limit that is lower than a current or future stay's guests."""
+        # Imported here because the reservations app imports this one.
         from apps.reservations.availability import current_and_future_reservations
         if self.pk is None or self.max_guests is None:
             return
@@ -86,12 +75,7 @@ class Room(models.Model):
         return f"Room {self.number}"
 
     def clean(self) -> None:
-        """Check that the room type holds every held or confirmed stay here that hasn't ended.
-
-        Raises:
-            ValidationError: If such a stay has more guests than the room type's ``max_guests``.
-
-        """
+        """Reject a room type that is too small for a current or future stay in this room."""
         from apps.reservations.availability import current_and_future_reservations
         if self.pk is None or self.room_type_id is None:
             return
@@ -107,8 +91,7 @@ class Room(models.Model):
 class RoomBlock(models.Model):
     """A period when a room can't be booked, such as for repairs.
 
-    The block covers ``start_date`` up to but not including ``end_date``, the same way a stay
-    covers check-in up to check-out.
+    Like a stay, it runs from ``start_date`` up to but not including ``end_date``.
     """
 
     room = models.ForeignKey(Room, on_delete=models.CASCADE, related_name="blocks")
@@ -130,12 +113,7 @@ class RoomBlock(models.Model):
         return f"{self.room} blocked {self.start_date} to {self.end_date}"
 
     def clean(self) -> None:
-        """Check that no held or confirmed reservation takes the room during the block.
-
-        Raises:
-            ValidationError: If such a reservation overlaps the block.
-
-        """
+        """Reject a block that overlaps a held or confirmed reservation."""
         from apps.reservations.availability import overlapping_reservations
         dates_set = self.start_date and self.end_date and self.start_date < self.end_date
         if self.room_id is None or not dates_set:

@@ -1,9 +1,4 @@
-"""Store each reservation's full refund deadline.
-
-Existing reservations get the normal deadline, 48 hours before 15:00 hotel time on check-in.
-Then each reservation in a chain of upgrades gets the earliest deadline of itself and every
-reservation before it in the chain, as ``Reservation.save`` would have set them.
-"""
+"""Add each reservation's refund deadline, carrying the earliest one down chains of upgrades."""
 
 from django.db import migrations, models
 
