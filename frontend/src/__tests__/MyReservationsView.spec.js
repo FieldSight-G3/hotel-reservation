@@ -17,12 +17,16 @@ const upcomingStay = {
 }
 
 function stubApi(reservations) {
-  const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(reservations), { status: 200 }))
+  const fetchMock = vi.fn(() => Promise.resolve(jsonResponse(reservations)))
   vi.stubGlobal('fetch', fetchMock)
   return fetchMock
 }
 
-async function mountAt(url) {
+function jsonResponse(body, status = 200) {
+  return new Response(JSON.stringify(body), { status })
+}
+
+async function mountAt(url, mountOptions = {}) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/account/reservations', component: MyReservationsView }]
@@ -30,7 +34,8 @@ async function mountAt(url) {
   router.push(url)
   await router.isReady()
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const wrapper = mount(MyReservationsView, { global: { plugins: [router, [VueQueryPlugin, { queryClient }]] } })
+  const plugins = [router, [VueQueryPlugin, { queryClient }]]
+  const wrapper = mount(MyReservationsView, { global: { plugins }, ...mountOptions })
   await flushPromises()
   return wrapper
 }
@@ -49,11 +54,56 @@ describe('MyReservationsView', () => {
     expect(wrapper.text()).toContain('Confirmed')
   })
 
+  it('is a labelled section, leaving the main landmark to the app layout', async () => {
+    stubApi([])
+    const wrapper = await mountAt('/account/reservations')
+    expect(wrapper.find('main').exists()).toBe(false)
+    const section = wrapper.get('section[aria-labelledby="my-reservations-title"]')
+    expect(section.get('#my-reservations-title').text()).toBe('My reservations')
+  })
+
   it('opens the past tab from the URL', async () => {
     const fetchMock = stubApi([])
     const wrapper = await mountAt('/account/reservations?tab=past')
     expect(fetchMock.mock.calls[0][0]).toBe('/api/me/reservations/?when=past')
-    expect(wrapper.get('[aria-selected="true"]').text()).toBe('Past')
+    expect(wrapper.get('[aria-pressed="true"]').text()).toBe('Past')
+    expect(wrapper.get('[aria-pressed="false"]').text()).toBe('Upcoming')
+    expect(wrapper.find('[role="tab"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('You have no past reservations.')
+  })
+
+  it.each([
+    ['540.00', '$540.00 will be refunded to your card.'],
+    ['0.00', "There's nothing to refund."]
+  ])('confirms a cancellation refunding %s and moves focus to it', async (refund, message) => {
+    const cancellableStay = { ...upcomingStay, can_cancel: true, refund_if_cancelled: refund }
+    let upcoming = [cancellableStay]
+    vi.stubGlobal('fetch', vi.fn((url, init) => {
+      if (init?.method !== 'POST') return Promise.resolve(jsonResponse(upcoming))
+      upcoming = []
+      return Promise.resolve(jsonResponse({ ...cancellableStay, status: 'cancelled', refund }))
+    }))
+    const wrapper = await mountAt('/account/reservations', { attachTo: document.body })
+    await wrapper.get('button.cancel').trigger('click')
+    await wrapper.get('[role="dialog"] button.danger').trigger('click')
+    await flushPromises()
+    const status = wrapper.get('[role="status"]')
+    expect(status.text()).toBe(
+      `Your Deluxe King reservation for Jan 5, 2027 to Jan 8, 2027 has been cancelled. ${message}`
+    )
+    expect(document.activeElement).toBe(status.element)
+    expect(wrapper.text()).toContain('You have no upcoming reservations.')
+    wrapper.unmount()
+  })
+
+  it('switches to the past reservations with a toggle button', async () => {
+    const fetchMock = stubApi([])
+    const wrapper = await mountAt('/account/reservations')
+    const past = wrapper.findAll('[role="group"] button').find((button) => button.text() === 'Past')
+    await past.trigger('click')
+    await flushPromises()
+    expect(fetchMock.mock.calls.at(-1)[0]).toBe('/api/me/reservations/?when=past')
+    expect(past.attributes('aria-pressed')).toBe('true')
     expect(wrapper.text()).toContain('You have no past reservations.')
   })
 

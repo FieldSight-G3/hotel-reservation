@@ -5,7 +5,7 @@ import { cancelErrorMessage, useCancelReservation } from '@/composables/useCance
 import { formatDate, formatMoney } from '@/utils/format'
 
 const props = defineProps({ reservation: { type: Object, required: true } })
-const emit = defineEmits(['close'])
+const emit = defineEmits(['close', 'cancelled'])
 
 const cancellation = useCancelReservation()
 const keepButton = ref(null)
@@ -20,7 +20,7 @@ function refocusAfterFailure(pending) {
 watch(cancellation.isPending, refocusAfterFailure, { flush: 'post' })
 
 function confirmCancel() {
-  cancellation.mutate(props.reservation.id, { onSuccess: () => emit('close') })
+  cancellation.mutate(props.reservation.id, { onSuccess: (result) => emit('cancelled', result) })
 }
 
 function switchFocus(event) {

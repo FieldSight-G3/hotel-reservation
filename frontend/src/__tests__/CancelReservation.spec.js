@@ -31,8 +31,9 @@ async function openDialog(wrapper) {
 describe('Cancel reservation', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('shows the refund, cancels on confirm and closes the dialog', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ status: 'cancelled' }), { status: 200 }))
+  it('shows the refund, cancels on confirm, closes the dialog and reports the refund', async () => {
+    const cancelled = new Response(JSON.stringify({ status: 'cancelled', refund: '540.00' }))
+    const fetchMock = vi.fn().mockResolvedValue(cancelled)
     vi.stubGlobal('fetch', fetchMock)
     const wrapper = mountCard(cancellableStay)
     const dialog = await openDialog(wrapper)
@@ -42,6 +43,8 @@ describe('Cancel reservation', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('/api/reservations/7/cancel/')
     expect(fetchMock.mock.calls[0][1].method).toBe('POST')
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    const report = { reservation: cancellableStay, refund: '540.00' }
+    expect(wrapper.emitted('cancelled')).toEqual([[report]])
   })
 
   it('explains when the reservation can no longer be cancelled and refocuses Keep reservation', async () => {

@@ -58,13 +58,13 @@ function updateStay(field, value) {
 </script>
 
 <template>
-  <main class="modify-reservation">
+  <section class="modify-reservation" aria-labelledby="modify-reservation-title">
     <nav aria-label="Breadcrumb" class="breadcrumb">
       <RouterLink to="/account/reservations">My reservations</RouterLink>
       <span aria-hidden="true">›</span>
       <span aria-current="page">Change reservation</span>
     </nav>
-    <h1>Change reservation</h1>
+    <h1 id="modify-reservation-title">Change reservation</h1>
     <p v-if="isPending">Loading your reservation…</p>
     <p v-else-if="isError" role="alert">We couldn't load this reservation. Please try again.</p>
     <ConfirmChange
@@ -121,7 +121,7 @@ function updateStay(field, value) {
         </li>
       </ul>
     </template>
-  </main>
+  </section>
 </template>
 
 <style scoped>

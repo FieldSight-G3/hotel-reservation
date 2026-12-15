@@ -13,6 +13,7 @@ const statusLabels = {
 }
 
 const props = defineProps({ reservation: { type: Object, required: true } })
+const emit = defineEmits(['cancelled'])
 
 const nights = computed(() => countNights(props.reservation.check_in, props.reservation.check_out))
 const showCancelDialog = ref(false)
@@ -21,6 +22,12 @@ const cancelButton = ref(null)
 function closeCancelDialog() {
   showCancelDialog.value = false
   cancelButton.value?.focus()
+}
+
+// The Cancel button goes away once the list reloads, so the page shows the result and takes focus.
+function reportCancelled(result) {
+  showCancelDialog.value = false
+  emit('cancelled', { reservation: props.reservation, refund: result?.refund })
 }
 </script>
 
@@ -47,7 +54,12 @@ function closeCancelDialog() {
     >
       Cancel reservation
     </button>
-    <CancelReservationDialog v-if="showCancelDialog" :reservation="reservation" @close="closeCancelDialog" />
+    <CancelReservationDialog
+      v-if="showCancelDialog"
+      :reservation="reservation"
+      @close="closeCancelDialog"
+      @cancelled="reportCancelled"
+    />
   </article>
 </template>
 

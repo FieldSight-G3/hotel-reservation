@@ -8,13 +8,17 @@ import { cancelReservation } from '@/api/reservations'
 
 /**
  * Cancel a reservation, then reload every reservation list so the new status shows everywhere.
+ * The mutation doesn't wait for the reload: a cancelled stay leaves the upcoming list, and the
+ * caller's success callback has to run before its card is removed.
  * @returns {import('@tanstack/vue-query').UseMutationReturnType<object, Error, number, unknown>} The mutation state.
  */
 export function useCancelReservation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: cancelReservation,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['reservations'] })
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['reservations'] })
+    }
   })
 }
 

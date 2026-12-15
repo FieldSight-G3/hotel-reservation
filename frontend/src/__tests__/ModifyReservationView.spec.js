@@ -129,6 +129,14 @@ describe('ModifyReservationView', () => {
     expect(text).toContain('Not available for these dates')
   })
 
+  it('is a labelled section, leaving the main landmark to the app layout', async () => {
+    stubApi()
+    const { wrapper } = await mountAt('/account/reservations/7/modify')
+    expect(wrapper.find('main').exists()).toBe(false)
+    const section = wrapper.get('section[aria-labelledby="modify-reservation-title"]')
+    expect(section.get('#modify-reservation-title').text()).toBe('Change reservation')
+  })
+
   it('keeps the new dates in the URL and checks availability again', async () => {
     const fetchMock = stubApi()
     const { wrapper, router } = await mountAt('/account/reservations/7/modify')
