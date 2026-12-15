@@ -16,6 +16,10 @@ env = environ.Env(
     DJANGO_ALLOWED_HOSTS=(list, ["localhost", "127.0.0.1"]),
     CORS_ALLOWED_ORIGINS=(list, ["http://localhost:5173"]),
     CSRF_TRUSTED_ORIGINS=(list, ["http://localhost:5173"]),
+    FRONTEND_URL=(str, "http://localhost:5173"),
+    GITHUB_CLIENT_ID=(str, ""),
+    GITHUB_CLIENT_SECRET=(str, ""),
+    DJANGO_BEHIND_PROXY=(bool, False),
 )
 environ.Env.read_env(BASE_DIR / ".env")
 
@@ -35,9 +39,19 @@ INSTALLED_APPS = [
     "corsheaders",
     "rest_framework",
     "drf_spectacular",
+    "allauth",
+    "allauth.account",
+    "allauth.socialaccount",
+    "allauth.socialaccount.providers.github",
+    "allauth.headless",
     # Local apps
     "apps.core",
+    "apps.accounts",
 ]
+
+# Custom user from the very first migration; other apps must reference it as
+# settings.AUTH_USER_MODEL.
+AUTH_USER_MODEL = "accounts.User"
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -48,6 +62,12 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "allauth.account.middleware.AccountMiddleware",
+]
+
+AUTHENTICATION_BACKENDS = [
+    "django.contrib.auth.backends.ModelBackend",
+    "allauth.account.auth_backends.AuthenticationBackend",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -93,6 +113,52 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 CORS_ALLOWED_ORIGINS = env("CORS_ALLOWED_ORIGINS")
 CORS_ALLOW_CREDENTIALS = True
 CSRF_TRUSTED_ORIGINS = env("CSRF_TRUSTED_ORIGINS")
+
+# Sessions: the SPA authenticates with Django's session cookie (HttpOnly) and
+# sends the CSRF token from the readable csrftoken cookie. See docs/decisions.md.
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SAMESITE = "Lax"
+if env("DJANGO_BEHIND_PROXY"):
+    # Behind CloudFront and the load balancer: trust their Host and HTTPS headers
+    # so OAuth callback URLs are built with the public domain and https.
+    USE_X_FORWARDED_HOST = True
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+EMAIL_BACKEND = env(
+    "DJANGO_EMAIL_BACKEND", default="django.core.mail.backends.console.EmailBackend"
+)
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="no-reply@localhost")
+
+# django-allauth: email-only sign-in, served as a JSON API for the Vue app.
+ACCOUNT_USER_MODEL_USERNAME_FIELD = None
+ACCOUNT_LOGIN_METHODS = {"email"}
+ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*"]
+ACCOUNT_UNIQUE_EMAIL = True
+# No verification step until Amazon SES is set up (see docs/decisions.md).
+ACCOUNT_EMAIL_VERIFICATION = "none"
+
+HEADLESS_ONLY = True
+HEADLESS_CLIENTS = ("browser",)
+HEADLESS_SERVE_SPECIFICATION = True
+FRONTEND_URL = env("FRONTEND_URL").rstrip("/")
+HEADLESS_FRONTEND_URLS = {
+    "account_confirm_email": f"{FRONTEND_URL}/account/verify-email/{{key}}",
+    "account_reset_password": f"{FRONTEND_URL}/account/password/reset",
+    "account_reset_password_from_key": f"{FRONTEND_URL}/account/password/reset/{{key}}",
+    "account_signup": f"{FRONTEND_URL}/register",
+    "socialaccount_login_error": f"{FRONTEND_URL}/auth/callback",
+}
+
+# GitHub sign-in is offered only when both values are set. Without them the
+# provider has no app, so it is left out of /api/auth/browser/v1/config and
+# the Vue app hides the button.
+SOCIALACCOUNT_PROVIDERS: dict[str, dict] = {"github": {"SCOPE": ["user:email"]}}
+if env("GITHUB_CLIENT_ID") and env("GITHUB_CLIENT_SECRET"):
+    SOCIALACCOUNT_PROVIDERS["github"]["APPS"] = [
+        {"client_id": env("GITHUB_CLIENT_ID"), "secret": env("GITHUB_CLIENT_SECRET")}
+    ]
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
