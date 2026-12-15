@@ -332,7 +332,9 @@ The Offeror's repository and AWS environment must remain available, unchanged, f
 
 The Offeror shall organize the technical proposal in the order below. *Response guidance* lines state what is expected in each section; delete them, and replace every `[bracketed placeholder]`, before submission. Page budgets are recommendations within the page limit.
 
-> **Draft status.** Design content below is filled in as a *planned* design, written with "will". Nothing is built yet, so every Status, Evidence, test count, URL and "known limitation" field is left blank. Fill those in only from the deployed system.
+> **Draft status.** Design content below is filled in as a *planned* design, written with "will". Nothing is deployed yet, so every Status, Evidence, test count, URL and "known limitation" field is left blank. Fill those in only from the deployed system.
+>
+> **Built so far (not deployed):** user accounts, roles and sign-in (issue #3), on the `booking` branch. Sections A.4.4, A.5, A.6, A.7, A.9, A.11, A.13 and A.14 now describe that build: GitHub sign-in, the custom `User` model with no separate profile table, the permission classes and endpoints as named in code, and the Vue routes. Design rationale is in `docs/decisions.md`; the data model is in `docs/erd.md`.
 
 ### A.1 Cover page and executive summary (½ page)
 
@@ -357,7 +359,7 @@ The Offeror shall organize the technical proposal in the order below. *Response 
 
 | ID | Proposal section | Status (Met / Partial / Not met) | Evidence |
 |---|---|---|---|
-| AUTH-1 | A.4.4 | [ ] | [e.g., allauth config in settings; live sign-in with Google] |
+| AUTH-1 | A.4.4 | [ ] | [e.g., allauth config in settings; live sign-in with GitHub] |
 | AUTH-2 | A.6.2, A.9 | [ ] | [ ] |
 | AUTH-3 | A.6.2 | [ ] | [ ] |
 | AUTH-4 | A.6.2 | [ ] | [ ] |
@@ -459,7 +461,7 @@ The Offeror shall organize the technical proposal in the order below. *Response 
 
 *Response guidance:* Open with a three-sentence overview, then the diagram, then the component table. Every component names the service that implements it and the requirement IDs it satisfies.
 
-**A.4.1 Overview.** The browser loads the Vue app from CloudFront, which serves static files from S3. Requests to `/api/*` go through CloudFront to an Application Load Balancer and then to Django containers on ECS Fargate. The API reads and writes PostgreSQL on RDS in a private subnet, charges cards through Stripe, sends email through SES, and signs users in through Google.
+**A.4.1 Overview.** The browser loads the Vue app from CloudFront, which serves static files from S3. Requests to `/api/*` go through CloudFront to an Application Load Balancer and then to Django containers on ECS Fargate. The API reads and writes PostgreSQL on RDS in a private subnet, charges cards through Stripe, sends email through SES, and signs users in through GitHub.
 
 **A.4.2 AWS architecture diagram.** [Insert diagram showing VPC, public and private subnets, security groups, the HTTPS path, Secrets Manager or SSM, and Stripe webhook ingress. Number the request flow and add a legend.]
 
@@ -471,7 +473,7 @@ The Offeror shall organize the technical proposal in the order below. *Response 
 4. ALB → ECS Fargate tasks (private subnets).
 5. Tasks → RDS PostgreSQL (private subnets; security group allows port 5432 only from the task security group).
 6. Tasks → Secrets Manager (secrets injected at task start).
-7. Tasks → Stripe, SES and Google OAuth (outbound through NAT gateway).
+7. Tasks → Stripe, SES and GitHub OAuth (outbound through NAT gateway).
 8. Stripe → `/api/webhooks/stripe/` (inbound through CloudFront and ALB).
 9. EventBridge Scheduler → ECS RunTask (hold-release command).
 
@@ -489,7 +491,10 @@ The Offeror shall organize the technical proposal in the order below. *Response 
 | Container images | ECR | Stores API images built by CI. | DEP-2 |
 | Logs and alarms | CloudWatch | Collects application logs and raises alarms. | A.12 |
 
-**A.4.4 Client authentication decision (AUTH-5).** The client will use secure session cookies, not tokens. django-allauth signs the user in with Google and sets an `HttpOnly`, `Secure`, `SameSite=Lax` session cookie.
+**A.4.4 Client authentication decision (AUTH-1, AUTH-5).** The client uses secure session cookies, not tokens. django-allauth runs in headless mode as a JSON API under `/api/auth/browser/v1/`. It signs the user in with GitHub (or with email and password as a fallback) and sets an `HttpOnly`, `Secure`, `SameSite=Lax` session cookie. The Vue app sends Django's CSRF token in an `X-CSRFToken` header on every unsafe request.
+
+- **One origin everywhere.** In development, the Vite server forwards `/api/*` to Django and keeps the browser's `Host` header (`changeOrigin: false`), so Django builds the GitHub callback URL on the app's own address. In production, CloudFront forwards `/api/*` to the load balancer, and `DJANGO_BEHIND_PROXY=True` makes Django trust the forwarded host and protocol.
+- **GitHub is optional per environment.** The provider appears only when `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` are set. Development and production use separate GitHub OAuth apps owned by the FieldSight-G3 organization. The production secret lives only in Secrets Manager.
 
 | Trade-off | Session cookie (chosen) | JWT in browser storage |
 |---|---|---|
@@ -503,14 +508,15 @@ The Offeror shall organize the technical proposal in the order below. *Response 
 
 *Response guidance:* Insert the ERD, then explain each entity in one line. Evaluators will ask why each model and relationship exists.
 
-**A.5.1 Entity-relationship diagram.** [Insert ERD.]
+**A.5.1 Entity-relationship diagram.** [Insert ERD. Source: `docs/erd.md`.]
 
 **A.5.2 Entities.**
 
 | Entity | Purpose | Key relationships |
 |---|---|---|
-| User (Django) | Identity and sign-in. Roles are Django groups. | Has one Profile, many Reservations. |
-| Profile | Personal information, preferences and the Stripe customer ID. | One-to-one with User. |
+| User (`accounts.User`, built) | Identity, sign-in by email (no username), personal information, phone, stay preferences and the Stripe customer ID. Closing an account sets `is_active` to false instead of deleting the row. There is no separate profile table: every user has exactly one profile, and it is read on most requests. | Has one role (Group), many SocialAccounts, SavedPaymentMethods and Reservations. |
+| Group (Django, built) | A role: Guest, Manager (Hotel Manager) or Administrator (`Admin` in code). Created by a data migration. | Each User belongs to exactly one. |
+| SocialAccount (django-allauth, built) | Links a User to their GitHub account by GitHub user ID. No GitHub access token is stored. | Belongs to one User. |
 | SavedPaymentMethod | Stores a Stripe payment-method ID only. Brand and last four digits are read from Stripe when shown. | Many per User. |
 | Amenity | A feature such as Wi-Fi or pool, managed by Hotel Managers. | Many-to-many with RoomType. |
 | RoomType | A category with a nightly rate and description. | Has many Rooms. Has many Amenities. |
@@ -534,6 +540,9 @@ The Offeror shall organize the technical proposal in the order below. *Response 
 | One payment per idempotency key | `payment_idempotency_key_unique` | Unique | EDGE-2e |
 | One processing per Stripe event | `stripeevent_event_id_unique` | Unique | PAY-3 |
 | Room belongs to a room type | foreign key, `PROTECT` on delete | FK | ROOM-1 |
+| One account per email, whatever the capitalization (built) | unique index on `email`, plus `accounts_user_email_lowercase` | Unique + Check (`email = lower(email)`) | NFR-1, NFR-2 |
+| One user per Stripe customer (built) | `accounts_user_stripe_customer_id_unique` | Partial Unique (ignores empty values) | PAY-5, NFR-2 |
+| Reservations and payments keep their guest | foreign keys to `settings.AUTH_USER_MODEL`, `PROTECT` on delete; accounts are closed, never deleted | FK | PAY-6a, PAY-7 |
 
 ### A.6 API design (1½ pages)
 
@@ -543,35 +552,39 @@ The Offeror shall organize the technical proposal in the order below. *Response 
 
 | App | Responsibility | Models owned |
 |---|---|---|
-| `accounts` | Profiles, roles, saved payment-method references, session endpoint | Profile, SavedPaymentMethod |
+| `accounts` (built) | Custom user model and profile endpoint, roles (`roles.py`, `set_role` command), DRF permission classes (`permissions.py`), sign-in rules for django-allauth (`adapters.py`); later, saved payment-method references | User, SavedPaymentMethod |
 | `catalog` | Room types, rooms, amenities, blocks and availability search | RoomType, Room, Amenity, RoomBlock |
 | `reservations` | Holds, confirmation, modification, cancellation and hold release | Reservation |
 | `payments` | Stripe gateway, Payment Intents, refunds, webhooks and receipts | Payment, StripeEvent |
 | `reports` | Occupancy and revenue queries, CSV export | None |
-| `core` | Permission classes, error handler, shared base models | None |
+| `core` | Health check, error handler, shared base models | None |
 
 **A.6.2 Endpoint and permission matrix.**
 
 | Endpoint | Methods | Guest | Hotel Manager | Administrator | Permission class |
 |---|---|---|---|---|---|
-| `/api/rooms/`, `/api/room-types/`, `/api/amenities/` | GET | Yes | Yes | Yes | `IsAuthenticated` |
-| `/api/rooms/`, `/api/room-types/`, `/api/amenities/` | POST, PUT, PATCH, DELETE | No | Yes | Yes | `IsManagerOrAdmin` |
-| `/api/rooms/{id}/blocks/` | GET, POST, DELETE | No | Yes | Yes | `IsManagerOrAdmin` |
-| `/api/availability/` | GET | Yes | Yes | Yes | `IsAuthenticated` |
+| `/api/rooms/`, `/api/room-types/`, `/api/amenities/` | GET | Yes, signed out too | Yes | Yes | `IsManagerOrReadOnly` |
+| `/api/rooms/`, `/api/room-types/`, `/api/amenities/` | POST, PUT, PATCH, DELETE | No | Yes | Yes | `IsManagerOrReadOnly` |
+| `/api/rooms/{id}/blocks/` | GET, POST, DELETE | No | Yes | Yes | `IsManager` |
+| `/api/availability/` | GET | Yes, signed out too | Yes | Yes | `AllowAny` |
 | `/api/reservations/` | GET (own) | Yes | Yes | All reservations | `IsAuthenticated`, queryset scoped by role |
 | `/api/reservations/` | POST (create hold) | Yes | Yes | Yes | `IsAuthenticated` |
 | `/api/reservations/{id}/` | GET, PATCH (modify) | Own only | Own only | Any | `IsOwnerOrAdmin` |
 | `/api/reservations/{id}/cancel/` | POST | Own only | Own only | Any | `IsOwnerOrAdmin` |
 | `/api/payments/intents/` | POST | Own reservation | Own reservation | Any | `IsOwnerOrAdmin` |
 | `/api/payments/{id}/receipt/` | GET | Own only | Own only | Any | `IsOwnerOrAdmin` |
-| `/api/payments/` | GET | No | No | Yes | `IsAdministrator` |
+| `/api/payments/` | GET | No | No | Yes | `IsAdmin` |
 | `/api/webhooks/stripe/` | POST | Stripe only | Stripe only | Stripe only | Stripe signature check, no user login |
-| `/api/reports/occupancy/`, `/api/reports/revenue/` | GET | No | No | Yes | `IsAdministrator` |
-| `/api/reports/payments.csv` | GET | No | No | Yes | `IsAdministrator` |
-| `/api/users/`, `/api/users/{id}/roles/` | GET, PUT | No | No | Yes | `IsAdministrator` |
-| `/api/me/`, `/api/me/payment-methods/` | GET, PATCH, POST, DELETE | Own | Own | Own | `IsAuthenticated` |
-| `/api/auth/session/` | GET, POST (extend) | Yes | Yes | Yes | `IsAuthenticated` |
-| `/api/schema/`, `/api/docs/` | GET | Yes | Yes | Yes | Public |
+| `/api/reports/occupancy/`, `/api/reports/revenue/` | GET | No | No | Yes | `IsAdmin` |
+| `/api/reports/payments.csv` | GET | No | No | Yes | `IsAdmin` |
+| `/api/users/`, `/api/users/{id}/roles/` | GET, PUT | No | No | Yes | `IsAdmin` |
+| `/api/users/me/` (built) | GET, PATCH, DELETE (close account) | Own | Own | Own | `IsAuthenticated` |
+| `/api/users/me/payment-methods/` | GET, POST, DELETE | Own | Own | Own | `IsAuthenticated` |
+| `/api/auth/browser/v1/…` (built, django-allauth) | config, sign-in, sign-up, sign-out, session, GitHub redirect | Yes | Yes | Yes | allauth; signed out returns 401 |
+| `/api/accounts/github/login/callback/` (built) | GET | GitHub only | GitHub only | GitHub only | OAuth `state` check |
+| `/api/schema/`, `/api/docs/`, `/api/auth/openapi.json` | GET | Yes | Yes | Yes | Public |
+
+*Role checks (built, `apps/accounts/permissions.py`).* Roles are ranked Guest < Manager < Admin, so a role check passes for that role or higher, and a superuser always counts as Admin. `IsOwnerOrAdmin` checks one object and reads the owner from the view's `owner_field` (default `user`). It does not filter lists: each list endpoint must also scope its queryset to the signed-in user.
 
 **A.6.3 Error contract (UX-4).** Every error will use one body shape and a stable `code`.
 
@@ -611,16 +624,18 @@ The Offeror shall organize the technical proposal in the order below. *Response 
 
 *Response guidance:* Show the route map with role guards and explain what state lives where.
 
-- **Routes and guards (UX-2):** A global Vue Router guard reads the role from the auth store. On denial it redirects an unauthenticated user to `/login?next=…` and a signed-in user to `/403`.
+- **Routes and guards (UX-2):** A global Vue Router guard (built, `src/router/guards.js`) waits for the session store to load, then reads `meta.requiresAuth` and `meta.role` on the route. On denial it redirects an unauthenticated user to `/login?next=…` and a signed-in user without the role to `/forbidden`. Pages such as `/login` are marked `guestOnly` and send a signed-in user to `/profile`.
 
 | Route | Role required | On denial |
 |---|---|---|
-| `/login` | None | n/a |
-| `/rooms`, `/rooms/:id` | Guest and above | Redirect to `/login?next=…` |
+| `/login`, `/register` (built) | None; signed-out only | Signed-in user goes to `/profile` |
+| `/auth/callback`, `/auth/provider-signup` (built) | None | GitHub errors are shown on the sign-in page |
+| `/profile` (built) | Guest and above | Redirect to `/login?next=…` |
+| `/rooms`, `/rooms/:id` | None; browsing does not need an account | n/a |
 | `/book/:roomTypeId` (checkout) | Guest and above | Redirect to `/login?next=…`, draft kept |
-| `/reservations`, `/profile` | Guest and above | Redirect to `/login?next=…` |
-| `/manage/rooms`, `/manage/room-types`, `/manage/amenities` | Hotel Manager, Administrator | `/403` |
-| `/admin/reservations`, `/admin/payments`, `/admin/reports`, `/admin/users` | Administrator | `/403` |
+| `/reservations` | Guest and above | Redirect to `/login?next=…` |
+| `/manage/rooms`, `/manage/room-types`, `/manage/amenities` | Hotel Manager, Administrator (`meta: { role: 'Manager' }`) | `/forbidden` |
+| `/admin/reservations`, `/admin/payments`, `/admin/reports`, `/admin/users` | Administrator (`meta: { role: 'Admin' }`) | `/forbidden` |
 
 - **State split (TECH-5, TECH-6):** Pinia will hold only client state: the signed-in user and roles, session expiry time, and the booking draft. TanStack Query will hold server data: rooms, availability, reservations, payments and reports.
 
@@ -633,7 +648,7 @@ The Offeror shall organize the technical proposal in the order below. *Response 
 | Change user role | users |
 
 - **Search filters in the URL (UX-3):** `/rooms?check_in=2027-03-04&check_out=2027-03-07&guests=2&min_price=80&max_price=200&room_type=deluxe&amenities=wifi,pool&sort=price`. The page reads its filters from the URL and writes changes back to it.
-- **Design system and responsiveness (UX-1, UX-5):** Vuetify 3 with one theme. Every page will be tested at 360, 768 and 1280 pixel widths. Tables become cards on narrow screens.
+- **Design system and responsiveness (UX-1, UX-5):** Vuetify 4 with one dark theme, `willowDark` (green primary `#8fd19e`), under the site name Willow. Every page will be tested at 360, 768 and 1280 pixel widths. Tables become cards on narrow screens.
 - **Manager changes (ROOM-3):** Guest queries refetch every 30 seconds and when the window regains focus, so changes appear within 30 seconds.
 
 ### A.8 Booking integrity and payments (2½ pages)
@@ -679,7 +694,7 @@ The hold lasts 15 minutes. The `release_expired_holds` management command sets e
 - **Cancellation:** `refund_amount_for_cancellation` applies the policy in A.3. The API issues a Stripe refund with an idempotency key, then sets the reservation to `cancelled`, which frees the room.
 - **Receipts:** The API stores Stripe's receipt URL on each successful `Payment` and includes it in the confirmation email. Refunds are recorded as `Payment` rows of kind `refund`, linked to the original charge.
 
-**A.8.6 Session expiration (EDGE-3).** The session will last 30 minutes of inactivity. The client polls `GET /api/auth/session/` every 60 seconds and shows a dialog 5 minutes before expiry. The dialog offers "Stay signed in", which calls `POST /api/auth/session/`. The booking draft (dates, room type, guests, hold ID) is kept in `sessionStorage` through the Pinia store and in the server-side `held` reservation. After a forced sign-in, the guest returns to `?next=` and the store restores the draft. The page then reloads the hold if it is still active, or rechecks availability if it expired.
+**A.8.6 Session expiration (EDGE-3).** The session will last 30 minutes of inactivity. The client polls a session-expiry endpoint every 60 seconds and shows a dialog 5 minutes before expiry. The dialog offers "Stay signed in", which extends the session. django-allauth's `GET /api/auth/browser/v1/auth/session` reports whether the user is signed in but not when the session expires, so this endpoint is still to be built. The booking draft (dates, room type, guests, hold ID) is kept in `sessionStorage` through the Pinia store and in the server-side `held` reservation. After a forced sign-in, the guest returns to `?next=` and the store restores the draft. The page then reloads the hold if it is still active, or rechecks availability if it expired.
 
 ### A.9 Security (1 page)
 
@@ -694,12 +709,15 @@ The hold lasts 15 minutes. The `release_expired_holds` management command sets e
 | Network isolation | RDS sits in private subnets. Its security group accepts port 5432 only from the API task security group. | DEP-3 | [Security group rules] |
 | Transport security | ACM certificate on the ALB. HTTP redirects to HTTPS. CloudFront serves HTTPS only. Cookies are `Secure`. | DEP-2 | [ ] |
 | Session and CSRF | `HttpOnly`, `Secure`, `SameSite=Lax` cookies. Django CSRF protection on unsafe methods. | AUTH-5 | [ ] |
+| GitHub sign-in | Asks only for the `user:email` scope and stores no GitHub access token. A GitHub email that matches an existing password account is not linked automatically; the user must confirm. A reused or forged `state` is rejected. | AUTH-1, AUTH-5 | [ ] |
+| Closed accounts | Closing an account deactivates it and signs the user out. Password and GitHub sign-in both refuse it with the code `account_closed`, and the site shows the support address to reopen it. A wrong password on a closed account reveals nothing. | PROF-1d | [ ] |
+| Role changes | New accounts are Guests. Roles change only through Django admin, `manage.py set_role`, or the planned admin screen. If `ADMIN_EMAIL_DOMAINS` is set, a new account whose GitHub-verified email is in that domain becomes Admin; it never becomes a superuser. Leave it empty in production unless the domain is controlled. | AUTH-2, AUTH-6 | [ ] |
 
 ### A.10 Testing and code quality (1 page)
 
 *Response guidance:* Report numbers, not intentions.
 
-- **Test inventory:** [Backend tests: count and areas. Frontend tests: count and areas. Coverage if measured.] *Planned areas:* backend — models and constraints, services, permissions per role, webhook handling, concurrency; frontend — route guards, stores, filter-to-URL sync, error-message mapping.
+- **Test inventory:** [Backend tests: count and areas. Frontend tests: count and areas. Coverage if measured.] *Planned areas:* backend — models and constraints, services, permissions per role, webhook handling, concurrency; frontend — route guards, stores, filter-to-URL sync, error-message mapping. *Accounts tests written so far:* backend (`backend/apps/accounts/tests/`) — user model and email rules, roles and the role migration, permission classes, the profile API, GitHub sign-in against a fake GitHub, and staff auto-Admin; frontend (`frontend/src/**/__tests__/`) — roles, error mapping, route guards, the session store, the sign-in page and the GitHub callback page.
 - **Concurrency test (EDGE-1):** `test_concurrent_booking_only_one_succeeds`, [file path]. Run with `pytest -k concurrent`.
 - **Linting and formatting (NFR-4):** Ruff for Python. ESLint and Prettier for JavaScript. Pre-commit hooks locally, and the same checks required in CI. [Config file paths.]
 - **Documentation (NFR-3):** Google-style docstrings on modules, classes and public functions. JSDoc on composables, stores and utilities. drf-spectacular serves the OpenAPI schema at `/api/schema/` and Swagger UI at `/api/docs/`.
@@ -718,6 +736,10 @@ The hold lasts 15 minutes. The `release_expired_holds` management command sets e
 | D5 | Server-data library | TanStack Query, Pinia Colada | TanStack Query. It is widely documented and supports invalidation by key. |
 | D6 | Pricing model | One rate per room type; rates by date | One rate per room type, with the total stored on the reservation. It keeps modifications simple to price and test. |
 | D7 | Capacity rule in the database | Snapshot column with a Check; constraint trigger | Constraint trigger. A Check cannot read `Room.max_guests`, and a snapshot could drift. |
+| D8 | Sign-in provider | Google, GitHub | GitHub. The team and evaluators already have GitHub accounts, and the OAuth apps can belong to the FieldSight-G3 organization instead of a personal account. Email and password remain as a fallback. |
+| D9 | Where profile data lives | Separate Profile table; fields on a custom User | Fields on a custom `accounts.User`. Every user has exactly one profile, so a second table adds a join and a way for the two to get out of step. The custom model had to exist before the first migration. |
+| D10 | How roles are stored | A role field; Django groups | Django groups, one per user. Django admin can already edit them, and permission classes rank them so a Manager passes Guest checks. |
+| D11 | Closing an account | Delete the row; deactivate it | Deactivate it. Reservations and payments must keep their guest for records and refunds, so foreign keys to users use `PROTECT`. |
 
 *Branching and review:* [Branching strategy, pull-request practice, commit count and average PR size.] *Planned:* short-lived feature branches off `main`, one pull request per backlog item, CI required before merge.
 
@@ -739,6 +761,8 @@ The hold lasts 15 minutes. The `release_expired_holds` management command sets e
 | R4 | If a refund call to Stripe fails mid-cancellation, then the guest's room is freed but the money is not returned. | L | H | The refund uses an idempotency key and runs before the status change. A failure keeps the reservation active and shows an error. |
 | R5 | If a secret leaks into the repository, then Stripe or database access could be exposed. | L | H | Secrets live only in Secrets Manager. CI runs a secret scan. Keys are rotated if one is found. |
 | R6 | If SES stays in sandbox mode, then confirmation emails reach only verified addresses. | H | M | Verify demo addresses before the presentation. Show the email in the SES console as backup. |
+| R7 | If `ADMIN_EMAIL_DOMAINS` is set in production to a domain the Hotel does not control, then strangers could get Administrator access. | L | H | Only GitHub-verified emails qualify, only at account creation, and never as superuser. Production leaves it empty unless the domain is controlled. Each grant is logged. |
+| R8 | If GitHub is down or the OAuth app is misconfigured, then guests cannot sign in with GitHub. | L | M | Email and password sign-in still works. The GitHub button appears only when the app's keys are set. |
 
 ### A.14 Assumptions, dependencies and known limitations (½ page)
 
@@ -746,11 +770,11 @@ The hold lasts 15 minutes. The `release_expired_holds` management command sets e
   - A1. The platform serves one hotel, in one currency (USD).
   - A2. Taxes and fees are outside scope. Prices are the nightly rate times nights.
   - A3. Check-in and check-out dates are calendar dates in the hotel's time zone, with no minimum stay.
-  - A4. Google is the only sign-in provider.
+  - A4. GitHub is the only outside sign-in provider. Email and password sign-in is also offered.
   - A5. Stripe runs in test mode only.
 - **Dependencies:**
   - D1. A Stripe test account and webhook endpoint.
-  - D2. A Google OAuth client with the live URL as an allowed redirect.
+  - D2. A GitHub OAuth app, owned by the FieldSight-G3 organization, whose callback URL is `https://<live domain>/api/accounts/github/login/callback/`.
   - D3. A domain name and ACM certificate for HTTPS.
   - D4. SES sandbox access with verified recipient addresses.
 - **Known limitations:** [Anything not working on the deployed site, with the plan to close it. Fill in at submission.]
