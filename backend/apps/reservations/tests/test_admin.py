@@ -1,18 +1,17 @@
 from datetime import timedelta
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.test import Client
 
 from apps.catalog.models import RoomBlock
 from apps.reservations.models import Reservation
-from apps.reservations.tests.conftest import make_block, make_guest, make_reservation
+from apps.reservations.tests.conftest import make_account, make_block, make_guest, make_reservation
 
 pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def admin():
-    user = get_user_model().objects.create_superuser(username="manager", password="x")
+    user = make_account("manager", is_staff=True, is_superuser=True)
     client = Client()
     client.force_login(user)
     return client

@@ -21,8 +21,14 @@ def make_room(room_type=None, **fields):
     values.update(fields)
     return Room.objects.create(room_type=room_type or make_room_type(), **values)
 
+def make_account(name, **fields):
+    """Create a user who signs in as name@example.com, whatever the user model's sign-in field."""
+    user_model = get_user_model()
+    sign_in = {user_model.USERNAME_FIELD: f"{name}@example.com"}
+    return user_model.objects.create_user(password="x", **sign_in, **fields)
+
 def make_guest():
-    return get_user_model().objects.create_user(username=f"guest{next(numbers)}", password="x")
+    return make_account(f"guest{next(numbers)}")
 
 def make_reservation(room, check_in, check_out, **fields):
     values = {

@@ -11,6 +11,6 @@ class ReservationAdmin(admin.ModelAdmin):
 
     list_display = ["id", "guest", "room", "check_in", "check_out", "num_guests", "status"]
     list_filter = ["status"]
-    search_fields = ["guest__username", "guest__email", "room__number"]
+    search_fields = ["guest__email", "room__number"]
     raw_id_fields = ["guest", "room", "replaces"]
     date_hierarchy = "check_in"
