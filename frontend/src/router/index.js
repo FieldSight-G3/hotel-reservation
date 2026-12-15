@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 
 import HomeView from '@/views/HomeView.vue'
 import { useSessionStore } from '@/stores/session'
+import { bookingRoutes } from './bookingRoutes'
 import { createAuthGuard } from './guards'
 
 /**
@@ -41,6 +42,7 @@ export const routes = [
     component: () => import('@/views/ProfileView.vue'),
     meta: { requiresAuth: true, title: 'My profile' },
   },
+  ...bookingRoutes,
   {
     path: '/forbidden',
     name: 'forbidden',

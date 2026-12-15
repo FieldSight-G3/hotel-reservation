@@ -35,6 +35,23 @@ describe('toFormErrors', () => {
     })
   })
 
+  it('reads the API error shape with its code', () => {
+    const error = new ApiError(409, {
+      error: { code: 'room_unavailable', message: 'That room type was just booked.' },
+    })
+    expect(toFormErrors(error)).toEqual({
+      fields: {},
+      general: ['That room type was just booked.'],
+      codes: ['room_unavailable'],
+    })
+  })
+
+  it('falls back to the status message when the API error has no message', () => {
+    const result = toFormErrors(new ApiError(409, { error: { code: 'room_unavailable' } }))
+    expect(result.codes).toEqual(['room_unavailable'])
+    expect(result.general[0]).toMatch(/changed while you were working/)
+  })
+
   it('uses a friendly message when there is no body', () => {
     expect(toFormErrors(new ApiError(500, null)).general).toEqual([
       'Something went wrong on our side. Please try again.',
