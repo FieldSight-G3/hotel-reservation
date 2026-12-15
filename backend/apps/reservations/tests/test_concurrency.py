@@ -2,7 +2,8 @@ import threading
 from datetime import date, timedelta
 
 import pytest
-from django.db import IntegrityError, connection, transaction
+from django.db import IntegrityError, OperationalError, connection, transaction
+from psycopg.errors import DeadlockDetected
 
 from apps.reservations.models import Reservation
 from apps.reservations.tests.conftest import make_guest, make_reservation, make_room
@@ -20,6 +21,13 @@ def run_at_once(book):
                 book(i)
             outcomes.append("booked")
         except IntegrityError:
+            outcomes.append("rejected")
+        except OperationalError as error:
+            # Inserts for the same nights that check the exclusion constraint at the same time
+            # wait for each other, so Postgres may reject them as a deadlock instead of an
+            # exclusion violation. Either way the booking is rolled back.
+            if not isinstance(error.__cause__, DeadlockDetected):
+                raise
             outcomes.append("rejected")
         finally:
             connection.close()
