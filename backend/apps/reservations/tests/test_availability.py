@@ -9,6 +9,7 @@ from apps.reservations.tests.conftest import make_block, make_reservation, make_
 pytestmark = pytest.mark.django_db
 
 JAN_5 = date(2027, 1, 5)
+JAN_7 = date(2027, 1, 7)
 JAN_8 = date(2027, 1, 8)
 
 def test_free_rooms_leaves_out_taken_blocked_and_inactive_rooms():
@@ -44,4 +45,33 @@ def test_room_type_options_marks_types_too_small_or_full_as_unavailable():
     assert options == [
         {"room_type": full, "available": False, "total": None},
         {"room_type": too_small, "available": False, "total": None}
+    ]
+
+def test_free_rooms_ignoring_a_reservation_frees_its_own_room():
+    room_type = make_room_type()
+    room = make_room(room_type)
+    reservation = make_reservation(room, JAN_5, JAN_8)
+    assert list(free_rooms(room_type, JAN_5, JAN_7)) == []
+    assert list(free_rooms(room_type, JAN_5, JAN_7, ignoring=reservation)) == [room]
+
+def test_free_rooms_ignoring_a_reservation_still_counts_other_guests():
+    room_type = make_room_type()
+    room = make_room(room_type)
+    reservation = make_reservation(room, JAN_5, JAN_8)
+    make_reservation(room, JAN_8, date(2027, 1, 10), status="confirmed")
+    assert list(free_rooms(room_type, JAN_5, date(2027, 1, 9), ignoring=reservation)) == []
+
+def test_room_type_options_ignoring_a_reservation_offers_its_own_room():
+    room_type = make_room_type(nightly_price=Decimal("120.00"))
+    room = make_room(room_type)
+    reservation = make_reservation(room, JAN_5, JAN_8)
+    make_reservation(room, JAN_8, date(2027, 1, 10), status="confirmed")
+    assert room_type_options(JAN_5, JAN_7, guests=2) == [
+        {"room_type": room_type, "available": False, "total": None}
+    ]
+    assert room_type_options(JAN_5, JAN_7, guests=2, ignoring=reservation) == [
+        {"room_type": room_type, "available": True, "total": Decimal("240.00")}
+    ]
+    assert room_type_options(JAN_5, date(2027, 1, 9), guests=2, ignoring=reservation) == [
+        {"room_type": room_type, "available": False, "total": None}
     ]
