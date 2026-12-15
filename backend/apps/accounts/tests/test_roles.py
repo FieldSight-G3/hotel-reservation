@@ -1,4 +1,7 @@
+import importlib
+
 import pytest
+from django.apps import apps as django_apps
 from django.contrib.auth.models import AnonymousUser, Group
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -10,9 +13,22 @@ from conftest import PASSWORD
 
 @pytest.mark.django_db
 class TestRoles:
-    def test_role_groups_exist_after_migrations(self):
-        names = set(Group.objects.values_list("name", flat=True))
-        assert {"Guest", "Manager", "Admin"} <= names
+    def test_data_migration_creates_and_removes_role_groups(self):
+        """Calls the migration's functions directly, so it doesn't depend on
+        rows surviving from an earlier run (pytest --reuse-db)."""
+        migration = importlib.import_module("apps.accounts.migrations.0002_create_role_groups")
+        Group.objects.all().delete()
+
+        migration.create_groups(django_apps, None)
+        migration.create_groups(django_apps, None)  # safe to run twice
+        assert sorted(Group.objects.values_list("name", flat=True)) == [
+            "Admin",
+            "Guest",
+            "Manager",
+        ]
+
+        migration.delete_groups(django_apps, None)
+        assert not Group.objects.exists()
 
     def test_new_user_starts_as_guest(self):
         user = User.objects.create_user("new@example.com", PASSWORD)
@@ -64,9 +80,11 @@ class TestRoles:
         assert not has_role(fresh, Role.GUEST)
 
 
-@pytest.mark.django_db(transaction=True)
-def test_new_user_is_guest_even_after_tables_are_flushed():
-    """transaction=True tests flush the groups the data migration created."""
+@pytest.mark.django_db
+def test_new_user_is_guest_even_if_role_groups_are_missing():
+    """transaction=True tests (like a concurrent-booking test) flush every table,
+    including the groups the data migration created. Roles must still work.
+    """
     Group.objects.all().delete()
     user = User.objects.create_user("flushed@example.com", PASSWORD)
     assert get_role(user) is Role.GUEST

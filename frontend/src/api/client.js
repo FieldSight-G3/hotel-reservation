@@ -26,7 +26,7 @@ export class ApiError extends Error {
  * @param {string} name Cookie name.
  * @returns {string | undefined} The cookie value, if set.
  */
-function getCookie(name) {
+export function getCookie(name) {
   return document.cookie
     .split('; ')
     .find((row) => row.startsWith(`${name}=`))

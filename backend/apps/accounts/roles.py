@@ -8,6 +8,7 @@ whatever groups they are in.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from enum import StrEnum
 from typing import Any
 
@@ -70,6 +71,28 @@ def has_role(user: Any, required: Role | str) -> bool:
     required = Role(required)
     role = get_role(user)
     return role is not None and ROLE_ORDER.index(role) >= ROLE_ORDER.index(required)
+
+
+def email_in_domains(email: str | None, domains: Iterable[str]) -> bool:
+    """Tell whether ``email`` belongs to exactly one of ``domains``.
+
+    Matching is exact and case-insensitive: ``a@skillstorm.com`` matches
+    ``skillstorm.com``, but sub-domains and look-alikes such as
+    ``a@mail.skillstorm.com`` or ``a@skillstorm.com.evil.io`` do not.
+
+    Args:
+        email: The address to check.
+        domains: Domain names, with or without a leading ``@``.
+
+    Returns:
+        ``True`` if the part after the last ``@`` is one of ``domains``.
+
+    """
+    if not email or "@" not in email:
+        return False
+    domain = email.rsplit("@", 1)[1].strip().lower()
+    wanted = {d.strip().lower().lstrip("@") for d in domains if d and d.strip()}
+    return domain in wanted
 
 
 def set_role(user: Any, role: Role | str) -> None:
