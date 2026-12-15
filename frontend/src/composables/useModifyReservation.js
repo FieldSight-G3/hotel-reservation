@@ -1,7 +1,3 @@
-/**
- * Mutation hook for changing a reservation to a new stay.
- * @module composables/useModifyReservation
- */
 import { useMutation, useQueryClient } from '@tanstack/vue-query'
 
 import { modifyReservation } from '@/api/reservations'
@@ -15,11 +11,7 @@ const errorMessages = {
     'That room was just booked for your dates. Please choose another room or different dates.'
 }
 
-/**
- * Change a reservation, then reload every reservation query, so the lists and room options show
- * the result whether the change worked or the room was just taken.
- * @returns {import('@tanstack/vue-query').UseMutationReturnType<object, Error, {id: number, change: object}, unknown>} The mutation state.
- */
+/** Change a reservation, then reload the reservation queries, even if the room was just taken. */
 export function useModifyReservation() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -28,11 +20,7 @@ export function useModifyReservation() {
   })
 }
 
-/**
- * Turn a failed change into a message a guest can act on.
- * @param {import('@/api/client').ApiError} error The error from the change request.
- * @returns {string} A friendly message.
- */
+/** Turn a failed change into a message a guest can act on. */
 export function modifyErrorMessage(error) {
   const body = error?.body?.error
   const fallback = "We couldn't change this reservation. Please try again."

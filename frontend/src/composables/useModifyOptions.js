@@ -1,7 +1,3 @@
-/**
- * Query hook for the room options when changing a reservation.
- * @module composables/useModifyOptions
- */
 import { computed } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 
@@ -10,12 +6,7 @@ import { modifyErrorMessage } from '@/composables/useModifyReservation'
 
 const answeredCodes = ['modification_not_allowed', 'validation_error']
 
-/**
- * Find what's missing or wrong in a requested stay before asking the server about it.
- * The server still validates it fully.
- * @param {{check_in?: string, check_out?: string, guests: number}} stay The requested new stay.
- * @returns {string} A message for the guest, or an empty string when the stay is complete.
- */
+/** Find what's wrong with a requested stay before asking the server, which still validates it. */
 export function stayProblem(stay) {
   if (!stay.check_in || !stay.check_out) return 'Choose check-in and check-out dates.'
   if (stay.check_out <= stay.check_in) return 'Choose a check-out date after check-in.'
@@ -23,13 +14,7 @@ export function stayProblem(stay) {
   return ''
 }
 
-/**
- * Load every room type for the requested stay, and reload whenever the stay changes.
- * Nothing is requested until the stay is complete.
- * @param {import('vue').Ref<number>} id Reservation being changed.
- * @param {import('vue').Ref<{check_in: string, check_out: string, guests: number}>} stay The requested new stay.
- * @returns {import('@tanstack/vue-query').UseQueryReturnType<object[], Error>} The query state.
- */
+/** Load every room type for the requested stay once it's complete, and reload when it changes. */
 export function useModifyOptions(id, stay) {
   return useQuery({
     queryKey: ['reservations', 'modify-options', id, stay],
@@ -38,13 +23,7 @@ export function useModifyOptions(id, stay) {
   })
 }
 
-/**
- * Turn a failed options request into a message a guest can act on. A reservation that can no
- * longer be changed or a stay the server rejects gets its own message; anything else asks the
- * guest to try again.
- * @param {import('@/api/client').ApiError} error The error from the options request.
- * @returns {string} A friendly message.
- */
+/** Turn a failed options request into a message for the guest. */
 export function optionsErrorMessage(error) {
   if (answeredCodes.includes(error?.body?.error?.code)) return modifyErrorMessage(error)
   return "We couldn't check availability. Please try again."
