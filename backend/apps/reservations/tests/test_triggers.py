@@ -1,9 +1,11 @@
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
-from django.db import IntegrityError, transaction
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 
+from apps.reservations.hotel_time import hotel_today
 from apps.reservations.tests.conftest import make_block, make_reservation, make_room, make_room_type
 
 pytestmark = pytest.mark.django_db
@@ -44,9 +46,7 @@ def test_lowering_capacity_ignores_finished_and_cancelled_stays(room, future):
     room.room_type.save()
 
 def test_ended_stay_over_a_lowered_capacity_can_still_be_saved(room):
-    # current_date is the database's date, so end the stay a couple of days back to be clear of
-    # any time zone difference with date.today().
-    today = date.today()
+    today = hotel_today()
     ended = make_reservation(
         room, today - timedelta(days=5), today - timedelta(days=2), num_guests=2, status="confirmed"
     )
@@ -55,7 +55,7 @@ def test_ended_stay_over_a_lowered_capacity_can_still_be_saved(room):
     ended.save()
 
 def test_current_stay_over_a_lowered_capacity_cannot_be_saved(room):
-    today = date.today()
+    today = hotel_today()
     current = make_reservation(
         room, today - timedelta(days=1), today + timedelta(days=2), num_guests=1, status="confirmed"
     )
@@ -64,6 +64,36 @@ def test_current_stay_over_a_lowered_capacity_cannot_be_saved(room):
     current.num_guests = 2
     with pytest.raises(IntegrityError, match="capacity"), transaction.atomic():
         current.save()
+
+def database_hotel_date(moment):
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT hotel_date(%s)", [moment])
+        return cursor.fetchone()[0]
+
+@pytest.mark.parametrize("moment", [
+    datetime(2027, 1, 5, 5, 30, tzinfo=UTC),
+    datetime(2027, 1, 5, 6, 30, tzinfo=UTC),
+    datetime(2027, 7, 5, 4, 30, tzinfo=UTC),
+    datetime(2027, 7, 5, 5, 30, tzinfo=UTC)
+])
+def test_database_hotel_date_matches_the_hotel_time_zone_in_settings(moment):
+    # Half an hour either side of midnight in Chicago, in winter and in summer time.
+    hotel_time = timezone.localtime(moment, timezone.get_default_timezone())
+    assert database_hotel_date(moment) == hotel_time.date()
+
+def test_trigger_and_clean_agree_on_which_stays_have_ended(room):
+    today = hotel_today()
+    ended = make_reservation(room, today - timedelta(days=2), today, num_guests=2)
+    room.room_type.max_guests = 1
+    room.room_type.save()
+    ended.clean()
+    ended.save()
+    not_ended = make_reservation(room, today, today + timedelta(days=1), num_guests=1)
+    not_ended.num_guests = 2
+    with pytest.raises(ValidationError, match="holds at most 1 guests"):
+        not_ended.clean()
+    with pytest.raises(IntegrityError, match="capacity"), transaction.atomic():
+        not_ended.save()
 
 def test_moving_a_room_to_a_smaller_type_is_rejected(room, future):
     make_reservation(room, future, future + timedelta(days=2), num_guests=2)

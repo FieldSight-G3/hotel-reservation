@@ -9,10 +9,10 @@ a reservation, pass it as ``ignoring`` so it doesn't block its own room.
 from datetime import date
 
 from django.db.models import Exists, OuterRef, QuerySet
-from django.utils import timezone
 
 from apps.catalog.models import Room, RoomBlock, RoomType
 from apps.catalog.pricing import stay_price
+from apps.reservations.hotel_time import hotel_today
 from apps.reservations.models import Reservation
 
 
@@ -62,11 +62,11 @@ def current_and_future_reservations() -> QuerySet[Reservation]:
     takes up room.
 
     Returns:
-        Held and confirmed reservations that check out after today.
+        Held and confirmed reservations that check out after today at the hotel.
 
     """
     return Reservation.objects.filter(
-        status__in=Reservation.ACTIVE_STATUSES, check_out__gt=timezone.localdate()
+        status__in=Reservation.ACTIVE_STATUSES, check_out__gt=hotel_today()
     )
 
 def free_rooms(

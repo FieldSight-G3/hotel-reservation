@@ -3,7 +3,8 @@
 A stay covers ``check_in`` up to but not including ``check_out``, so one guest can check out
 the same day the next one checks in. Only held and confirmed reservations take a room. The
 capacity and room block rules read other tables, so they are triggers in migrations
-``0002_capacity_trigger`` and ``0003_room_block_trigger`` rather than constraints here.
+``0002_capacity_trigger`` and ``0003_room_block_trigger`` rather than constraints here (``0004``
+makes the capacity triggers use the hotel's date).
 ``Reservation.clean`` checks the same rules first, so a form such as the admin's can show an
 error instead of failing on save; the database stays the real guarantee.
 """
@@ -13,7 +14,8 @@ from django.contrib.postgres.constraints import ExclusionConstraint
 from django.contrib.postgres.fields import DateRangeField, RangeOperators
 from django.core.exceptions import ValidationError
 from django.db import models
-from django.utils import timezone
+
+from apps.reservations.hotel_time import hotel_today
 
 
 def date_range(start: str, end: str) -> models.Func:
@@ -116,7 +118,7 @@ class Reservation(models.Model):
             elif overlapping_blocks(room, check_in, check_out).exists():
                 errors["room"] = f"{room} is blocked for some of these nights."
         capacity = room.room_type.max_guests
-        stay_not_ended = check_out and check_out > timezone.localdate()
+        stay_not_ended = check_out and check_out > hotel_today()
         if self.num_guests and stay_not_ended and self.num_guests > capacity:
             errors["num_guests"] = f"{room} holds at most {capacity} guests."
         if errors:
