@@ -7,6 +7,9 @@ capacity and room block rules read other tables, so they are triggers in migrati
 makes the capacity triggers use the hotel's date).
 ``Reservation.clean`` checks the same rules first, so a form such as the admin's can show an
 error instead of failing on save; the database stays the real guarantee.
+
+Each reservation stores its full refund deadline. ``Reservation.save`` sets it and makes sure a
+change can only keep it or bring it forward, so moving a stay can't extend the refund window.
 """
 
 from django.conf import settings
@@ -15,7 +18,7 @@ from django.contrib.postgres.fields import DateRangeField, RangeOperators
 from django.core.exceptions import ValidationError
 from django.db import models
 
-from apps.reservations.hotel_time import hotel_today
+from apps.reservations.hotel_time import hotel_today, normal_refund_deadline
 
 
 def date_range(start: str, end: str) -> models.Func:
@@ -58,6 +61,8 @@ class Reservation(models.Model):
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.HELD)
     hold_expires_at = models.DateTimeField(null=True, blank=True)
     total_price = models.DecimalField(max_digits=10, decimal_places=2)
+    # The last moment the guest can cancel for a full refund. Filled in by save().
+    refund_deadline = models.DateTimeField(blank=True)
     replaces = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="upgrades"
     )
@@ -94,6 +99,20 @@ class Reservation(models.Model):
     def __str__(self) -> str:
         """Return the room, dates and status."""
         return f"{self.room} from {self.check_in} to {self.check_out} ({self.status})"
+
+    def save(self, *args, **kwargs) -> None:
+        """Save the reservation, first setting or bringing forward its refund deadline.
+
+        A new reservation gets the normal deadline for its check-in date (48 hours before
+        check-in), or its original's deadline when it's an upgrade hold. After that a change
+        keeps the deadline or brings it forward, never later: the deadline becomes the earlier
+        of the current one and the new stay's normal one. See ``docs/decisions.md``.
+        """
+        normal = normal_refund_deadline(self.check_in)
+        if self.refund_deadline is None:
+            self.refund_deadline = self.replaces.refund_deadline if self.replaces else normal
+        self.refund_deadline = min(self.refund_deadline, normal)
+        super().save(*args, **kwargs)
 
     def clean(self) -> None:
         """Check that a held or confirmed stay fits its room and the room is free for it.

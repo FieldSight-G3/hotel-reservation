@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
@@ -11,6 +11,11 @@ pytestmark = pytest.mark.django_db
 
 JAN_5 = date(2027, 1, 5)
 JAN_8 = date(2027, 1, 8)
+JAN_3_DEADLINE = datetime(2027, 1, 3, 21, 0, tzinfo=UTC)
+
+@pytest.fixture
+def hotel_in_chicago(settings):
+    settings.TIME_ZONE = "America/Chicago"
 
 def test_check_out_must_be_after_check_in(room):
     with pytest.raises(IntegrityError), transaction.atomic():
@@ -69,3 +74,28 @@ def test_held_upgrade_links_to_the_reservation_it_replaces(room):
     original = make_reservation(room, JAN_5, JAN_8, status="confirmed")
     upgrade = make_reservation(make_room(), JAN_5, JAN_8, replaces=original)
     assert list(original.upgrades.all()) == [upgrade]
+
+def move(reservation, check_in, check_out):
+    reservation.check_in, reservation.check_out = check_in, check_out
+    reservation.save()
+    reservation.refresh_from_db()
+
+def test_new_reservation_gets_the_normal_refund_deadline(room, hotel_in_chicago):
+    reservation = make_reservation(room, JAN_5, JAN_8)
+    reservation.refresh_from_db()
+    assert reservation.refund_deadline == JAN_3_DEADLINE
+
+def test_moving_a_stay_later_keeps_its_refund_deadline(room, hotel_in_chicago):
+    reservation = make_reservation(room, JAN_5, JAN_8, status="confirmed")
+    move(reservation, date(2027, 2, 10), date(2027, 2, 12))
+    assert reservation.refund_deadline == JAN_3_DEADLINE
+
+def test_moving_a_stay_earlier_brings_its_refund_deadline_forward(room, hotel_in_chicago):
+    reservation = make_reservation(room, date(2027, 2, 10), date(2027, 2, 12), status="confirmed")
+    move(reservation, JAN_5, JAN_8)
+    assert reservation.refund_deadline == JAN_3_DEADLINE
+
+def test_upgrade_hold_keeps_its_originals_refund_deadline(room, hotel_in_chicago):
+    original = make_reservation(room, JAN_5, JAN_8, status="confirmed")
+    upgrade = make_reservation(make_room(), date(2027, 2, 10), date(2027, 2, 12), replaces=original)
+    assert upgrade.refund_deadline == JAN_3_DEADLINE

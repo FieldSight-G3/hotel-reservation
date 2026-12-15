@@ -59,6 +59,7 @@ erDiagram
         string status "held, confirmed, cancelled, expired"
         datetime hold_expires_at "set when held"
         decimal total_price "CHECK >= 0"
+        datetime refund_deadline "full refund until then; never moved later"
         bigint replaces_id FK "a held upgrade's original"
     }
     PAYMENT {
@@ -89,12 +90,17 @@ erDiagram
   `CheckConstraint` can't express it. Constraint triggers (`reservation_guests_within_capacity`)
   reject a held or confirmed reservation over capacity, and a change to a room type's
   `max_guests` or a room's type that would leave a current or future one over capacity.
+  "Current" is by the hotel's date (`hotel_date()`, America/Chicago), the same date Django uses.
 - **No booking a blocked room.** Constraint triggers on `ROOM_BLOCK` and `RESERVATION`
   (`roomblock_reservation_no_overlap`) reject a block over a held or confirmed reservation,
   and a held or confirmed reservation inside a block. Each locks the room's row first.
 - **Holds.** A booking starts as `held` with `hold_expires_at` (for example, 15 minutes).
   The webhook moves it to `confirmed` when the PaymentIntent succeeds. A scheduled
   command marks unpaid holds `expired`, which frees the dates.
+- **Refund deadline.** Each reservation stores the last moment it can be cancelled for a full
+  refund: 48 hours before 15:00 hotel time on check-in. `Reservation.save` sets it, gives an
+  upgrade hold its original's, and on any change keeps the earlier of the current deadline and
+  the new stay's, so moving a stay later can't extend the refund window.
 - **No double charge.** One PaymentIntent per reservation attempt, created with a
   Stripe idempotency key stored on `Payment` (unique).
 - **No card data.** Only Stripe IDs, brand and last 4 digits are stored.
