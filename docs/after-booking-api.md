@@ -31,8 +31,9 @@ Returned by the list, the detail and the change endpoints.
 | `num_guests` | number | |
 | `total_price` | money | What the guest has paid for this stay. |
 | `status` | string | `held`, `confirmed`, `cancelled` or `expired`. |
+| `refund_deadline` | timestamp | The last moment to cancel for a full refund. Stored on the reservation; a change can bring it forward but never later. |
 | `can_cancel` | boolean | From `refund_for_cancellation` not raising. Hides the Cancel button. |
-| `refund_if_cancelled` | money | From `refund_for_cancellation` at request time. Shown before confirming. |
+| `refund_if_cancelled` | money | From `refund_for_cancellation` with the stored `refund_deadline`, at request time. Shown before confirming. |
 | `can_modify` | boolean | From `ensure_modifiable` not raising. Hides the Change button. |
 
 ## `GET /api/me/reservations/?when=upcoming|past` (#22)
@@ -69,7 +70,7 @@ Every room type for the requested stay, one object each:
 | `max_guests` | number | The room type's capacity. |
 | `available` | boolean | A room of this type is free for the whole stay. |
 | `new_total` | money or null | Null when not available. |
-| `difference` | money or null | From `price_difference`: positive to pay, negative to refund, `"0.00"` when nothing changes or a cheaper change is inside 48 hours. |
+| `difference` | money or null | From `price_difference` with the reservation's `refund_deadline`: positive to pay, negative to refund, `"0.00"` when nothing changes or a cheaper change is after the deadline. |
 
 Options are per room type, not per room. An option comes back with `available: false` and null
 `new_total` and `difference` when:
@@ -96,14 +97,15 @@ Body:
 Runs the same checks as modify-options inside a transaction, then:
 
 - Same price or cheaper: changes the reservation in place, refunding the difference when
-  `price_difference` says so. Returns:
+  `price_difference` says so. Its `refund_deadline` becomes `carried_refund_deadline` of the old
+  deadline and the new check-in, so it never moves later. Returns:
 
 ```json
 { "result": "changed", "reservation": { "...": "reservation object" }, "refund": "90.00" }
 ```
 
-- More expensive: holds the new stay as a `held` reservation linked to the original, and returns
-  what the guest needs to pay. The original doesn't change until the payment succeeds. Returns:
+- More expensive: holds the new stay as a `held` reservation linked to the original, with the
+  `refund_deadline` from `carried_refund_deadline`, and returns what the guest needs to pay. The original doesn't change until the payment succeeds. Returns:
 
 ```json
 { "result": "payment_required", "upgrade": { "id": 31, "amount_due": "60.00", "hold_expires_at": "2027-01-01T15:45:00-06:00" } }
@@ -123,8 +125,8 @@ reservation hasn't been paid for, so there is nothing to refund.
 
 ## What we need from other issues
 
-- **#6 Reservation model:** the fields above, a link from an upgrade hold to the reservation it
-  replaces, the no-overlap constraint, and a way to ask whether a room type has a free room for a
+- **#6 Reservation model:** the fields above, including the stored `refund_deadline`, a link from
+  an upgrade hold to the reservation it replaces, the no-overlap constraint, and a way to ask whether a room type has a free room for a
   stay and what it costs.
 - **#7 Payments:** a refund call that takes a payment, an amount and an idempotency key, and a
   Payment Intent for an upgrade's amount due.
