@@ -1,0 +1,76 @@
+{
+  "version": "2.0.0",
+  "options": {
+    "shell": {
+      "executable": "powershell.exe",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command"]
+    }
+  },
+  "tasks": [
+    {
+      "label": "Willow: dev",
+      "detail": "Start Postgres, install, migrate, then run the API and frontend side by side",
+      "dependsOrder": "sequence",
+      "dependsOn": ["Willow: setup", "Willow: servers"],
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Willow: setup",
+      "detail": "Postgres up, .env, uv sync, npm install, migrate",
+      "type": "shell",
+      "command": "& '${workspaceFolder}/scripts/dev.ps1' -SetupOnly",
+      "presentation": { "reveal": "always", "panel": "shared", "clear": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Willow: servers",
+      "dependsOn": ["Willow: API", "Willow: frontend"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Willow: API",
+      "detail": "Django on http://localhost:8000",
+      "type": "shell",
+      "command": "uv run python manage.py runserver",
+      "options": { "cwd": "${workspaceFolder}/backend" },
+      "isBackground": true,
+      "presentation": { "group": "willow-servers", "panel": "dedicated", "reveal": "always" },
+      "problemMatcher": {
+        "owner": "willow-api",
+        "pattern": { "regexp": "^__never_matches__$" },
+        "background": {
+          "activeBegins": true,
+          "beginsPattern": "Watching for file changes|Performing system checks",
+          "endsPattern": "Quit the server with"
+        }
+      }
+    },
+    {
+      "label": "Willow: frontend",
+      "detail": "Vite on http://localhost:5173",
+      "type": "shell",
+      "command": "npm run dev",
+      "options": { "cwd": "${workspaceFolder}/frontend" },
+      "isBackground": true,
+      "presentation": { "group": "willow-servers", "panel": "dedicated", "reveal": "always" },
+      "problemMatcher": {
+        "owner": "willow-frontend",
+        "pattern": { "regexp": "^__never_matches__$" },
+        "background": {
+          "activeBegins": true,
+          "beginsPattern": "VITE|vite",
+          "endsPattern": "Local:"
+        }
+      }
+    },
+    {
+      "label": "Willow: stop database",
+      "detail": "docker compose stop (keeps your data)",
+      "type": "shell",
+      "command": "docker compose stop",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    }
+  ]
+}

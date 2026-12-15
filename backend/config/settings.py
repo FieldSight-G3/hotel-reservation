@@ -20,6 +20,7 @@ env = environ.Env(
     GITHUB_CLIENT_ID=(str, ""),
     GITHUB_CLIENT_SECRET=(str, ""),
     DJANGO_BEHIND_PROXY=(bool, False),
+    ADMIN_EMAIL_DOMAINS=(list, []),
 )
 environ.Env.read_env(BASE_DIR / ".env")
 
@@ -132,6 +133,9 @@ EMAIL_BACKEND = env(
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="no-reply@localhost")
 
 # django-allauth: email-only sign-in, served as a JSON API for the Vue app.
+# The adapters report closed (inactive) accounts with an explicit error code.
+ACCOUNT_ADAPTER = "apps.accounts.adapters.AccountAdapter"
+SOCIALACCOUNT_ADAPTER = "apps.accounts.adapters.SocialAccountAdapter"
 ACCOUNT_USER_MODEL_USERNAME_FIELD = None
 ACCOUNT_LOGIN_METHODS = {"email"}
 ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*"]
@@ -155,6 +159,12 @@ HEADLESS_FRONTEND_URLS = {
 # provider has no app, so it is left out of /api/auth/browser/v1/config and
 # the Vue app hides the button.
 SOCIALACCOUNT_PROVIDERS: dict[str, dict] = {"github": {"SCOPE": ["user:email"]}}
+# GitHub is used only to identify the user at sign-in; never keep their access token.
+SOCIALACCOUNT_STORE_TOKENS = False
+
+# New accounts created through GitHub with a GitHub-verified email in one of these
+# domains start as Admin (never superuser). Empty = off. See apps/accounts/adapters.py.
+ADMIN_EMAIL_DOMAINS = env("ADMIN_EMAIL_DOMAINS")
 if env("GITHUB_CLIENT_ID") and env("GITHUB_CLIENT_SECRET"):
     SOCIALACCOUNT_PROVIDERS["github"]["APPS"] = [
         {"client_id": env("GITHUB_CLIENT_ID"), "secret": env("GITHUB_CLIENT_SECRET")}
