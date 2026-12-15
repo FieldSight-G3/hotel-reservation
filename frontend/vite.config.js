@@ -15,11 +15,12 @@ export default defineConfig({
   },
   server: {
     // Proxy API calls to Django in development so the browser sees one origin
-    // (keeps session and CSRF cookies simple). The Host header is kept as
-    // localhost:5173, so the GitHub callback URL is
-    // http://localhost:5173/api/accounts/github/login/callback/.
+    // (keeps session and CSRF cookies simple). changeOrigin: false keeps the
+    // Host header as localhost:5173, so Django builds OAuth callback URLs on
+    // the Vite origin: http://localhost:5173/api/accounts/github/login/callback/.
+    // Without it, GitHub sends the browser back to :8000 and the SPA 404s.
     proxy: {
-      '/api': 'http://localhost:8000',
+      '/api': { target: 'http://localhost:8000', changeOrigin: false },
     },
   },
 })

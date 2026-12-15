@@ -10,6 +10,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 
 import FormAlerts from '@/components/FormAlerts.vue'
 import { closeAccount, getMe, updateMe } from '@/api/users'
+import { SUPPORT_EMAIL } from '@/config'
 import { useSessionStore } from '@/stores/session'
 import { toFormErrors } from '@/utils/errors'
 
@@ -234,8 +235,10 @@ function prefError(key) {
           <v-window-item value="account">
             <h2 class="text-h6 mb-2">Close your account</h2>
             <p class="mb-4 text-medium-emphasis">
-              You won't be able to sign in again. Your past reservations and receipts are kept for
-              the hotel's records.
+              You won't be able to sign in, with your password or GitHub. Your past reservations and
+              receipts are kept for the hotel's records. To reopen your account later, email
+              <a :href="`mailto:${SUPPORT_EMAIL}`" class="text-primary">{{ SUPPORT_EMAIL }}</a
+              >.
             </p>
             <v-btn color="error" variant="outlined" @click="confirmClose = true">
               Close account
@@ -248,7 +251,9 @@ function prefError(key) {
     <v-dialog v-model="confirmClose" max-width="420">
       <v-card>
         <v-card-title>Close your account?</v-card-title>
-        <v-card-text>You will be signed out and won't be able to sign in again.</v-card-text>
+        <v-card-text>
+          You'll be signed out and won't be able to sign in until the hotel reopens your account.
+        </v-card-text>
         <v-card-actions>
           <v-spacer />
           <v-btn variant="text" @click="confirmClose = false">Keep my account</v-btn>

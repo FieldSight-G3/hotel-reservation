@@ -71,6 +71,24 @@ describe('LoginView', () => {
     expect(wrapper.text()).toContain('The email and/or password are not correct.')
   })
 
+  it('explains a closed account and how to reopen it', async () => {
+    mockApi({
+      [`POST ${AUTH}/auth/login`]: () =>
+        json(400, {
+          status: 400,
+          errors: [{ code: 'account_closed', message: 'This account has been closed.' }],
+        }),
+    })
+    const { wrapper } = await mountLogin()
+    await wrapper.find('input[type="email"]').setValue('closed@example.com')
+    await wrapper.find('input[type="password"]').setValue('right')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    const notice = wrapper.find('[data-test="account-closed"]')
+    expect(notice.exists()).toBe(true)
+    expect(notice.find('a').attributes('href')).toMatch(/^mailto:/)
+  })
+
   it('goes to the requested page after signing in', async () => {
     mockApi({
       [`POST ${AUTH}/auth/login`]: () => json(200, SIGNED_IN),

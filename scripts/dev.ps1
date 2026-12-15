@@ -13,11 +13,17 @@
     Close the two windows to stop the servers. Stop the database with
     `docker compose stop` (keeps data) or `docker compose down -v` (wipes it).
 
+    In VS Code, prefer the "Willow: dev" task (Ctrl+Shift+B): it runs this
+    script with -SetupOnly, then starts both servers in VS Code's terminal panel.
+
 .PARAMETER SkipInstall
     Skip `uv sync` and `npm install` (faster when nothing changed).
 
 .PARAMETER NoBrowser
     Don't open the browser.
+
+.PARAMETER SetupOnly
+    Do steps 1-4 only: don't open server windows or the browser.
 
 .EXAMPLE
     .\scripts\dev.ps1
@@ -28,7 +34,8 @@
 [CmdletBinding()]
 param(
     [switch]$SkipInstall,
-    [switch]$NoBrowser
+    [switch]$NoBrowser,
+    [switch]$SetupOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -102,6 +109,12 @@ if (-not $SkipInstall) {
     finally {
         Pop-Location
     }
+}
+
+if ($SetupOnly) {
+    Write-Host ''
+    Write-Host 'Setup done. Starting the servers...' -ForegroundColor Green
+    return
 }
 
 Write-Step 'Starting the API (http://localhost:8000) in a new window'

@@ -15,6 +15,7 @@ describe('toFormErrors', () => {
     expect(toFormErrors(error)).toEqual({
       fields: { email: ['A user is already registered.'] },
       general: ['Something general.'],
+      codes: ['email_taken', 'invalid'],
     })
   })
 
@@ -30,6 +31,7 @@ describe('toFormErrors', () => {
         'preferences.bed_type': ['"waterbed" is not a valid choice.'],
       },
       general: ['Nope.'],
+      codes: [],
     })
   })
 

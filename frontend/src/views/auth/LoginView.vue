@@ -2,10 +2,11 @@
 import { computed, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import AccountClosedNotice from '@/components/AccountClosedNotice.vue'
 import FormAlerts from '@/components/FormAlerts.vue'
 import GitHubButton from '@/components/GitHubButton.vue'
 import { useSessionStore } from '@/stores/session'
-import { safeNext, toFormErrors } from '@/utils/errors'
+import { ACCOUNT_CLOSED, safeNext, toFormErrors } from '@/utils/errors'
 
 const session = useSessionStore()
 const route = useRoute()
@@ -13,16 +14,17 @@ const router = useRouter()
 
 const next = computed(() => safeNext(route.query.next))
 const form = reactive({ email: '', password: '' })
-const errors = ref({ fields: {}, general: [] })
+const errors = ref({ fields: {}, general: [], codes: [] })
 const submitting = ref(false)
+const accountClosed = computed(() => errors.value.codes.includes(ACCOUNT_CLOSED))
 
 async function submit() {
   submitting.value = true
-  errors.value = { fields: {}, general: [] }
+  errors.value = { fields: {}, general: [], codes: [] }
   try {
     await session.login({ email: form.email.trim(), password: form.password })
     if (session.isAuthenticated) await router.replace(next.value)
-    else errors.value.general = ['Sign-in is not complete. Please try again.']
+    else errors.value.general = ["Sign-in didn't finish. Please try again."]
   } catch (error) {
     errors.value = toFormErrors(error)
   } finally {
@@ -37,8 +39,9 @@ async function submit() {
       <v-card class="pa-2 pa-sm-4">
         <v-card-title as="h1" class="text-h5">Sign in</v-card-title>
         <v-card-text>
+          <AccountClosedNotice v-if="accountClosed" />
+          <FormAlerts v-else :messages="errors.general" />
           <GitHubButton :next="next" />
-          <FormAlerts :messages="errors.general" />
           <v-form @submit.prevent="submit">
             <v-text-field
               v-model="form.email"

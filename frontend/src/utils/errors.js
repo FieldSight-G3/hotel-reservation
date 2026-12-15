@@ -9,7 +9,22 @@ import { ApiError } from '@/api/client'
  * @typedef {object} FormErrors
  * @property {Record<string, string[]>} fields Messages keyed by field name.
  * @property {string[]} general Messages not tied to a field.
+ * @property {string[]} codes Machine-readable error codes, for example `account_closed`.
  */
+
+/** Error code the API uses when someone signs in to a closed account. */
+export const ACCOUNT_CLOSED = 'account_closed'
+
+/**
+ * Message for a failed GitHub sign-in, from the `?error=` code allauth adds
+ * to the callback URL. `account_closed` has its own notice component.
+ * @param {unknown} code The error code.
+ * @returns {string} What to tell the person.
+ */
+export function githubErrorMessage(code) {
+  if (code === 'cancelled' || code === 'denied') return 'GitHub sign-in was cancelled.'
+  return "GitHub sign-in didn't go through. The link may have expired, so please try again."
+}
 
 const STATUS_MESSAGES = {
   401: 'Your session has ended. Please sign in again.',
@@ -28,7 +43,7 @@ const STATUS_MESSAGES = {
  */
 export function toFormErrors(error) {
   /** @type {FormErrors} */
-  const result = { fields: {}, general: [] }
+  const result = { fields: {}, general: [], codes: [] }
   const add = (field, message) => {
     if (!message) return
     if (field) (result.fields[field] ??= []).push(String(message))
@@ -42,7 +57,10 @@ export function toFormErrors(error) {
 
   const body = error.body
   if (body && Array.isArray(body.errors)) {
-    for (const item of body.errors) add(item.param, item.message)
+    for (const item of body.errors) {
+      if (item.code) result.codes.push(item.code)
+      add(item.param, item.message)
+    }
   } else if (body && typeof body === 'object') {
     for (const [key, value] of Object.entries(body)) {
       if (key === 'detail' || key === 'non_field_errors') {
