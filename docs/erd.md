@@ -10,9 +10,9 @@ erDiagram
     USER ||--o{ RESERVATION : books
     ROOM_TYPE ||--o{ ROOM : groups
     ROOM_TYPE }o--o{ AMENITY : offers
-    ROOM_TYPE ||--o{ RATE : "priced by"
     ROOM ||--o{ RESERVATION : "is booked in"
-    ROOM ||--o{ AVAILABILITY_BLOCK : "closed by"
+    ROOM ||--o{ ROOM_BLOCK : "closed by"
+    RESERVATION |o--o{ RESERVATION : "replaced by upgrade"
     RESERVATION ||--o{ PAYMENT : "paid by"
     PAYMENT ||--o{ REFUND : "refunded by"
 
@@ -30,10 +30,10 @@ erDiagram
         bool is_default
     }
     ROOM_TYPE {
-        string name
+        string name UK
         text description
         int max_guests "CHECK > 0"
-        decimal base_nightly_price "CHECK >= 0"
+        decimal nightly_price "CHECK >= 0, one rate per room type"
     }
     AMENITY {
         string name UK
@@ -44,25 +44,22 @@ erDiagram
         int floor
         bool is_active
     }
-    RATE {
-        bigint room_type_id FK
-        date start_date
-        date end_date
-        decimal nightly_price "CHECK >= 0"
-    }
-    AVAILABILITY_BLOCK {
+    ROOM_BLOCK {
         bigint room_id FK
-        daterange period
+        date start_date
+        date end_date "CHECK > start_date"
         string reason
     }
     RESERVATION {
         bigint guest_id FK
         bigint room_id FK
-        daterange stay "check_out > check_in"
+        date check_in
+        date check_out "CHECK > check_in"
         int num_guests "CHECK > 0"
         string status "held, confirmed, cancelled, expired"
-        datetime hold_expires_at
+        datetime hold_expires_at "set when held"
         decimal total_price "CHECK >= 0"
+        bigint replaces_id FK "a held upgrade's original"
     }
     PAYMENT {
         bigint reservation_id FK
@@ -82,14 +79,19 @@ erDiagram
 
 ## The rules that protect integrity
 
-- **No double booking.** A PostgreSQL `ExclusionConstraint` on `Reservation`:
-  `room WITH =` and `stay WITH &&`, with the condition `status IN ('held', 'confirmed')`.
-  Needs `btree_gist` (`BtreeGistExtension()` in a migration). A cancelled or
-  expired reservation stops blocking the room. Store the stay as a
-  `DateRangeField` with `[)` bounds so that check-out day = next check-in day is allowed.
+- **No double booking.** A PostgreSQL `ExclusionConstraint` on `Reservation`
+  (`reservation_no_overlapping_active_stays`): `room WITH =` and
+  `daterange(check_in, check_out, '[)') WITH &&`, with the condition
+  `status IN ('held', 'confirmed')`. Needs `btree_gist` (`BtreeGistExtension()` in a
+  migration). A cancelled or expired reservation stops blocking the room. The `[)` bounds
+  allow check-out day = next check-in day.
 - **Capacity.** `num_guests <= room_type.max_guests` crosses tables, so a
-  `CheckConstraint` can't express it. Enforce it in the booking service, and add a
-  trigger in a migration if the team wants a database guarantee as well.
+  `CheckConstraint` can't express it. Constraint triggers (`reservation_guests_within_capacity`)
+  reject a held or confirmed reservation over capacity, and a change to a room type's
+  `max_guests` or a room's type that would leave a current or future one over capacity.
+- **No booking a blocked room.** Constraint triggers on `ROOM_BLOCK` and `RESERVATION`
+  (`roomblock_reservation_no_overlap`) reject a block over a held or confirmed reservation,
+  and a held or confirmed reservation inside a block. Each locks the room's row first.
 - **Holds.** A booking starts as `held` with `hold_expires_at` (for example, 15 minutes).
   The webhook moves it to `confirmed` when the PaymentIntent succeeds. A scheduled
   command marks unpaid holds `expired`, which frees the dates.
