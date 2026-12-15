@@ -24,8 +24,11 @@ def test_adding_guests_over_capacity_is_rejected(room, future):
     with pytest.raises(IntegrityError), transaction.atomic():
         reservation.save()
 
-def test_cancelled_reservation_is_not_checked_for_capacity(room):
-    assert make_reservation(room, JAN_5, JAN_8, num_guests=3, status="cancelled").pk
+def test_cancelled_reservation_is_not_checked_for_capacity(room, future):
+    reservation = make_reservation(
+        room, future, future + timedelta(days=3), num_guests=3, status="cancelled"
+    )
+    assert reservation.pk
 
 def test_lowering_capacity_below_a_future_stay_is_rejected(room, future):
     make_reservation(room, future, future + timedelta(days=2), num_guests=2)
