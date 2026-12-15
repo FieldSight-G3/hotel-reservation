@@ -105,7 +105,8 @@ Runs the same checks as modify-options inside a transaction, then:
 ```
 
 - More expensive: holds the new stay as a `held` reservation linked to the original, with the
-  `refund_deadline` from `carried_refund_deadline`, and returns what the guest needs to pay. The original doesn't change until the payment succeeds. Returns:
+  `refund_deadline` from `carried_refund_deadline`, and returns what the guest needs to pay.
+  The original doesn't change until the payment succeeds. Returns:
 
 ```json
 { "result": "payment_required", "upgrade": { "id": 31, "amount_due": "60.00", "hold_expires_at": "2027-01-01T15:45:00-06:00" } }
@@ -126,8 +127,8 @@ reservation hasn't been paid for, so there is nothing to refund.
 ## What we need from other issues
 
 - **#6 Reservation model:** the fields above, including the stored `refund_deadline`, a link from
-  an upgrade hold to the reservation it replaces, the no-overlap constraint, and a way to ask whether a room type has a free room for a
-  stay and what it costs.
+  an upgrade hold to the reservation it replaces, the no-overlap constraint, and a way to ask
+  whether a room type has a free room for a stay and what it costs.
 - **#7 Payments:** a refund call that takes a payment, an amount and an idempotency key, and a
   Payment Intent for an upgrade's amount due.
 - **#3 Sign-in and roles:** `IsOwnerOrAdmin` for the `/api/reservations/{id}/...` endpoints.

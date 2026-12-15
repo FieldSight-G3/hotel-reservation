@@ -44,6 +44,14 @@ function stubApi(changeResponse = new Response('{}', { status: 200 }), cancelRes
   return fetchMock
 }
 
+function stubOptionsError(status, error) {
+  const fetchMock = vi.fn((url) => {
+    if (url.includes('modify-options')) return Promise.resolve(jsonResponse({ error }, status))
+    return Promise.resolve(jsonResponse(reservation))
+  })
+  vi.stubGlobal('fetch', fetchMock)
+}
+
 function optionRequests(fetchMock) {
   return fetchMock.mock.calls.map(([url]) => url).filter((url) => url.includes('modify-options'))
 }
@@ -87,8 +95,25 @@ async function mountAt(url, mountOptions = {}) {
   return { wrapper, router }
 }
 
+// Stand in for a guest far from the hotel, whose own date can differ from the hotel's. Node
+// switches the local time zone as soon as TZ is set (the tests run in Node, not a browser).
+function setGuestTimeZone(timeZone) {
+  globalThis.process.env.TZ = timeZone
+}
+
+function setClock(isoTimestamp) {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(isoTimestamp))
+}
+
 describe('ModifyReservationView', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  const ownTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+    setGuestTimeZone(ownTimeZone)
+  })
 
   it('starts from the current stay and shows every room type with its price difference', async () => {
     const fetchMock = stubApi()
@@ -118,6 +143,49 @@ describe('ModifyReservationView', () => {
     const { wrapper } = await mountAt('/account/reservations/7/modify?check_out=2027-01-04')
     expect(wrapper.get('[role="status"]').text()).toBe('Choose a check-out date after check-in.')
     expect(optionRequests(fetchMock)).toEqual([])
+  })
+
+  it.each([
+    [400, 'validation_error', "Check-in can't be in the past.", "Check-in can't be in the past."],
+    [409, 'modification_not_allowed', 'No.', 'This reservation can no longer be changed.'],
+    [500, 'server_error', 'Oops.', "We couldn't check availability. Please try again."]
+  ])('explains a %i %s from the room options', async (status, code, serverMessage, message) => {
+    stubOptionsError(status, { code, message: serverMessage })
+    const { wrapper } = await mountAt('/account/reservations/7/modify')
+    expect(wrapper.get('[role="alert"]').text()).toBe(message)
+  })
+
+  it("doesn't offer past check-in dates or a check-out on or before check-in", async () => {
+    setClock('2027-01-02T18:00:00Z')
+    stubApi()
+    const { wrapper } = await mountAt('/account/reservations/7/modify')
+    const [checkIn, checkOut] = wrapper.findAll('input[type="date"]')
+    expect(checkIn.attributes('min')).toBe('2027-01-02')
+    expect(checkOut.attributes('min')).toBe('2027-01-06')
+  })
+
+  it("counts the earliest dates from the hotel's today, not the guest's", async () => {
+    setGuestTimeZone('Asia/Tokyo')
+    // 12:00 on January 2 in Tokyo is still 21:00 on January 1 at the hotel.
+    setClock('2027-01-02T03:00:00Z')
+    expect(new Date().getDate()).toBe(2)
+    stubApi()
+    const { wrapper } = await mountAt('/account/reservations/7/modify?check_in=')
+    const [checkIn, checkOut] = wrapper.findAll('input[type="date"]')
+    expect(checkIn.attributes('min')).toBe('2027-01-01')
+    expect(checkOut.attributes('min')).toBe('2027-01-02')
+  })
+
+  it("moves the earliest dates on after the hotel's midnight when a date is focused", async () => {
+    setClock('2027-01-02T05:30:00Z')
+    stubApi()
+    const { wrapper } = await mountAt('/account/reservations/7/modify?check_in=')
+    const [checkIn, checkOut] = wrapper.findAll('input[type="date"]')
+    expect(checkIn.attributes('min')).toBe('2027-01-01')
+    vi.setSystemTime(new Date('2027-01-02T06:30:00Z'))
+    await checkIn.trigger('focus')
+    expect(checkIn.attributes('min')).toBe('2027-01-02')
+    expect(checkOut.attributes('min')).toBe('2027-01-03')
   })
 
   it("doesn't offer the current room when nothing about the stay has changed", async () => {
@@ -156,7 +224,7 @@ describe('ModifyReservationView', () => {
     expect(status).toContain('Pay $60.00 to finish the change')
   })
 
-  it('says when a cheaper change is too close to check-in to be refunded', async () => {
+  it('says when a cheaper change is past the refund deadline', async () => {
     stubApi()
     const lateOptions = [roomOption(3, 'Standard Queen', 2, '450.00', '0.00')]
     vi.mocked(fetch).mockImplementation((url) => {
@@ -165,7 +233,9 @@ describe('ModifyReservationView', () => {
     })
     const { wrapper } = await mountAt('/account/reservations/7/modify')
     await chooseRoom(wrapper, 'Standard Queen')
-    expect(wrapper.text()).toContain("Changes made less than 48 hours before check-in aren't refunded.")
+    expect(wrapper.text()).toContain(
+      "It's past your full refund deadline, so the lower price isn't refunded."
+    )
   })
 
   it('explains a room that was just booked and lets the guest go back', async () => {
@@ -214,8 +284,11 @@ describe('ModifyReservationView', () => {
     await chooseRoom(wrapper, 'Junior Suite')
     await confirm(wrapper)
     expect(wrapper.get('[role="alert"]').text()).toBe(
-      'You already have a change waiting for payment. Finish or cancel it first.'
+      'You already have a change waiting for payment. To start again, cancel it in My ' +
+        'reservations, where it shows as Awaiting payment, or wait for its hold to run out.'
     )
+    const link = wrapper.get('.confirm-change a[href="/account/reservations"]')
+    expect(link.text()).toBe('Go to my reservations')
   })
 
   it('moves focus to the result after a confirmed change', async () => {

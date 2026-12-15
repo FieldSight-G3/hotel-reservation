@@ -3,7 +3,16 @@
  * @module utils/format
  */
 
+/** The hotel's time zone. Stay dates are calendar dates there, as the server counts them. */
+export const HOTEL_TIME_ZONE = 'America/Chicago'
+
 const dateFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' })
+const hotelDateFormat = new Intl.DateTimeFormat('en-US', {
+  timeZone: HOTEL_TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit'
+})
 const timeFormat = new Intl.DateTimeFormat('en-US', { timeStyle: 'short' })
 const moneyFormat = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 
@@ -15,6 +24,41 @@ const moneyFormat = new Intl.NumberFormat('en-US', { style: 'currency', currency
 export function parseDate(isoDate) {
   const [year, month, day] = isoDate.split('-').map(Number)
   return new Date(year, month - 1, day)
+}
+
+/**
+ * Turn a local date into an API date (`YYYY-MM-DD`).
+ * @param {Date} date The date, read in local time.
+ * @returns {string} The API date.
+ */
+export function toIsoDate(date) {
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${day}`
+}
+
+/**
+ * Find the date at the hotel at a moment, whatever the guest's own time zone.
+ * @param {Date} [now] The moment, now by default.
+ * @returns {string} The hotel's date as an API date.
+ */
+export function hotelToday(now = new Date()) {
+  const parts = Object.fromEntries(
+    hotelDateFormat.formatToParts(now).map(({ type, value }) => [type, value])
+  )
+  return `${parts.year}-${parts.month}-${parts.day}`
+}
+
+/**
+ * Move an API date by a number of days.
+ * @param {string} isoDate Date from the API.
+ * @param {number} days How many days later (negative for earlier).
+ * @returns {string} The new API date.
+ */
+export function addDays(isoDate, days) {
+  const date = parseDate(isoDate)
+  date.setDate(date.getDate() + days)
+  return toIsoDate(date)
 }
 
 /**

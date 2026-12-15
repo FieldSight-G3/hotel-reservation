@@ -6,6 +6,9 @@ import { computed } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 
 import { fetchModifyOptions } from '@/api/reservations'
+import { modifyErrorMessage } from '@/composables/useModifyReservation'
+
+const answeredCodes = ['modification_not_allowed', 'validation_error']
 
 /**
  * Find what's missing or wrong in a requested stay before asking the server about it.
@@ -33,4 +36,16 @@ export function useModifyOptions(id, stay) {
     queryFn: () => fetchModifyOptions(id.value, stay.value),
     enabled: computed(() => !stayProblem(stay.value))
   })
+}
+
+/**
+ * Turn a failed options request into a message a guest can act on. A reservation that can no
+ * longer be changed or a stay the server rejects gets its own message; anything else asks the
+ * guest to try again.
+ * @param {import('@/api/client').ApiError} error The error from the options request.
+ * @returns {string} A friendly message.
+ */
+export function optionsErrorMessage(error) {
+  if (answeredCodes.includes(error?.body?.error?.code)) return modifyErrorMessage(error)
+  return "We couldn't check availability. Please try again."
 }

@@ -41,8 +41,9 @@ before check-in, then cancel later for a full refund.
 
 **Where:** `backend/apps/modifications/policy.py` (`price_difference` and
 `carried_refund_deadline`), which reuses the cancellation policy's check-in time and notice
-window. The reservation model stores the deadline and applies the same rule when it's saved. The change page shows every room type for the new dates with
-its availability, new total and difference, so the guest can compare before choosing.
+window. The reservation model stores the deadline and applies the same rule when it's saved.
+The change page shows every room type for the new dates with its availability, new total and
+difference, so the guest can compare before choosing.
 
 ## Paying for an upgrade (#25)
 
@@ -54,7 +55,10 @@ refunded. Other rules:
 
 - A reservation can have only one pending upgrade at a time.
 - A failed payment keeps the hold so the guest can retry. The hold is released when it expires or
-  the guest leaves, and the original is never touched.
+  the guest chooses "Keep my current room" (or cancels the held stay from My reservations), and
+  the original is never touched. Leaving the page doesn't release it: a closed tab can't be
+  relied on to tell the server, and a payment step that leaves the page (such as a card check)
+  would release a hold that is being paid for.
 - Cancelling the original also releases its pending upgrade and cancels that payment.
 - A change that keeps the same room and shares nights with the original is only offered when it
   costs the same or less, and is made in place, because the hold can't overlap the original.

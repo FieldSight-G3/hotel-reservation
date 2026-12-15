@@ -8,7 +8,9 @@ import { modifyReservation } from '@/api/reservations'
 
 const errorMessages = {
   modification_not_allowed: 'This reservation can no longer be changed.',
-  upgrade_pending: 'You already have a change waiting for payment. Finish or cancel it first.',
+  upgrade_pending:
+    'You already have a change waiting for payment. To start again, cancel it in My reservations, ' +
+    'where it shows as Awaiting payment, or wait for its hold to run out.',
   room_unavailable:
     'That room was just booked for your dates. Please choose another room or different dates.'
 }

@@ -4,9 +4,9 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import ConfirmChange from '@/components/ConfirmChange.vue'
 import RoomOption from '@/components/RoomOption.vue'
-import { stayProblem, useModifyOptions } from '@/composables/useModifyOptions'
+import { optionsErrorMessage, stayProblem, useModifyOptions } from '@/composables/useModifyOptions'
 import { useMyReservation } from '@/composables/useMyReservations'
-import { formatDate, plural } from '@/utils/format'
+import { addDays, formatDate, hotelToday, plural } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
@@ -22,6 +22,11 @@ const options = useModifyOptions(reservationId, stay)
 const problem = computed(() => stayProblem(stay.value))
 const chosen = ref(null)
 const optionList = ref(null)
+// The earliest dates use the hotel's today, as the server does, not the guest's own. The clock is
+// read again when a date input gets focus, so a page left open past midnight stays right.
+const now = ref(new Date())
+const today = computed(() => hotelToday(now.value))
+const earliestCheckOut = computed(() => addDays(stay.value.check_in || today.value, 1))
 
 function isUnchanged(option) {
   const current = reservation.value
@@ -41,6 +46,10 @@ async function backToOptions() {
   chosen.value = null
   await nextTick()
   optionList.value?.focus()
+}
+
+function readClock() {
+  now.value = new Date()
 }
 
 function updateStay(field, value) {
@@ -73,11 +82,23 @@ function updateStay(field, value) {
       <form class="stay-form" @submit.prevent>
         <label>
           Check-in
-          <input type="date" :value="stay.check_in" @change="updateStay('check_in', $event.target.value)" />
+          <input
+            type="date"
+            :min="today"
+            :value="stay.check_in"
+            @focus="readClock"
+            @change="updateStay('check_in', $event.target.value)"
+          />
         </label>
         <label>
           Check-out
-          <input type="date" :value="stay.check_out" @change="updateStay('check_out', $event.target.value)" />
+          <input
+            type="date"
+            :min="earliestCheckOut"
+            :value="stay.check_out"
+            @focus="readClock"
+            @change="updateStay('check_out', $event.target.value)"
+          />
         </label>
         <label>
           Guests
@@ -86,7 +107,9 @@ function updateStay(field, value) {
       </form>
       <p v-if="problem" role="status">{{ problem }}</p>
       <p v-else-if="options.isLoading.value">Checking availability…</p>
-      <p v-else-if="options.isError.value" role="alert">We couldn't check availability. Please try again.</p>
+      <p v-else-if="options.isError.value" role="alert">
+        {{ optionsErrorMessage(options.error.value) }}
+      </p>
       <ul v-else-if="options.data.value" ref="optionList" class="option-list" tabindex="-1">
         <li v-for="option in options.data.value" :key="option.room_type_id">
           <RoomOption

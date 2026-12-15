@@ -20,6 +20,7 @@ const backButton = ref(null)
 const keepButton = ref(null)
 const statusMessage = ref(null)
 const result = computed(() => change.data.value)
+const upgradePending = computed(() => change.error.value?.body?.error?.code === 'upgrade_pending')
 const difference = computed(() => Number(props.option.difference))
 const noRefundInsideWindow = computed(
   () => Number(props.option.new_total) < Number(props.reservation.total_price) && difference.value === 0
@@ -65,8 +66,11 @@ function keepCurrentRoom() {
     <template v-if="!result">
       <p class="total">New total {{ formatMoney(option.new_total) }}</p>
       <p class="difference">{{ differenceLabel(option.difference) }}</p>
-      <p v-if="noRefundInsideWindow">Changes made less than 48 hours before check-in aren't refunded.</p>
+      <p v-if="noRefundInsideWindow">
+        It's past your full refund deadline, so the lower price isn't refunded.
+      </p>
       <p v-if="change.isError.value" role="alert">{{ modifyErrorMessage(change.error.value) }}</p>
+      <RouterLink v-if="upgradePending" to="/account/reservations">Go to my reservations</RouterLink>
       <div class="actions">
         <button ref="backButton" type="button" :disabled="change.isPending.value" @click="emit('back')">
           Back
