@@ -10,7 +10,9 @@ match it. The rules behind the amounts are in `docs/decisions.md`.
 - Dates are `YYYY-MM-DD`. Timestamps are ISO 8601 with a time zone.
 - Money is a decimal string with two places, for example `"540.00"`. Never a float.
 - A guest only ever sees their own reservations. Someone else's id returns `404`, not `403`, so ids
-  can't be probed.
+  can't be probed. The `/api/me/` endpoints are own-only for every role, Admins included.
+- Signing in is required. Session sign-in sends no challenge, so an anonymous request gets `403`
+  with the code `not_authenticated`, not `401`.
 - Errors use one shape:
 
 ```json
@@ -33,7 +35,7 @@ Returned by the list, the detail and the change endpoints.
 | `status` | string | `held`, `confirmed`, `cancelled` or `expired`. |
 | `refund_deadline` | timestamp | The last moment to cancel for a full refund. Stored on the reservation; a change can bring it forward but never later. |
 | `can_cancel` | boolean | From `refund_for_cancellation` not raising. Hides the Cancel button. |
-| `refund_if_cancelled` | money | From `refund_for_cancellation` with the stored `refund_deadline`, at request time. Shown before confirming. |
+| `refund_if_cancelled` | money | From `refund_for_cancellation` with the stored `refund_deadline`, at request time. Shown before confirming. `"0.00"` when `can_cancel` is false. |
 | `can_modify` | boolean | From `ensure_modifiable` not raising. Hides the Change button. |
 
 ## `GET /api/me/reservations/?when=upcoming|past` (#22)
@@ -41,13 +43,14 @@ Returned by the list, the detail and the change endpoints.
 The signed-in guest's reservations.
 
 - `upcoming`: check-out is today or later and the status is `held` or `confirmed`. Soonest first.
-- `past`: everything else. Most recent first.
+- `past`: everything else, including cancelled and expired stays. Most recent check-in first.
 
-Returns a list of reservation objects. A missing or unknown `when` returns `400`.
+Returns a list of reservation objects, not paginated. A missing or unknown `when` returns `400`
+with the code `validation_error`. Ties on check-in are ordered by `id`.
 
-## `GET /api/me/reservations/{id}/` (#24)
+## `GET /api/me/reservations/{id}/` (#22, used by #24)
 
-One reservation object.
+One reservation object. Someone else's or a missing id returns `404` with the code `not_found`.
 
 ## `POST /api/reservations/{id}/cancel/` (#23)
 
