@@ -57,6 +57,17 @@ def issue_refund(reservation: Reservation, amount: Decimal) -> None:
     """Refund the guest's payment; does nothing until payments (#7) connects it to Stripe."""
 
 
+def refund_for(reservation: Reservation, user, now: datetime) -> Decimal:
+    """Return the cancel refund; an Admin cancelling a guest's stay refunds what they paid."""
+    paid = amount_paid(reservation)
+    refund = refund_for_cancellation(
+        reservation.status, paid, reservation.check_in, reservation.refund_deadline, now
+    )
+    if has_role(user, Role.ADMIN) and reservation.guest_id != user.pk:
+        return paid
+    return refund
+
+
 class MyReservationsMixin:
     """Shared setup: guests only, their own reservations, policies checked at one moment."""
 
@@ -130,13 +141,7 @@ class CancelReservation(OwnOrAdminReservationMixin, generics.GenericAPIView):
                 raise NotFound("We couldn't find that reservation.") from None
             self.check_object_permissions(request, reservation)
             try:
-                refund = refund_for_cancellation(
-                    reservation.status,
-                    amount_paid(reservation),
-                    reservation.check_in,
-                    reservation.refund_deadline,
-                    now,
-                )
+                refund = refund_for(reservation, request.user, now)
             except CancellationNotAllowed as error:
                 raise CancellationConflict(str(error)) from None
             if refund > 0:

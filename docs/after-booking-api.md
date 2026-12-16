@@ -63,6 +63,9 @@ The guest can cancel their own reservations and an Admin can cancel anyone's. So
 missing id returns `404` with the code `not_found`. Until payments (#7) lands, the refund goes
 through `issue_refund` in `apps/reservations/views.py`, which does nothing yet.
 
+When an Admin cancels someone else's reservation, `refund` is everything the guest paid, even
+after `refund_deadline`.
+
 | Error | HTTP | When |
 |---|---|---|
 | `cancellation_not_allowed` | 409 | Check-in time has passed, or it's already cancelled or expired. |

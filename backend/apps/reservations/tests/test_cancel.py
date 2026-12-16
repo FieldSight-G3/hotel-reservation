@@ -123,6 +123,28 @@ def test_an_admin_can_cancel_a_guests_reservation(api_client, admin_user, guest,
     assert api_client.post(cancel_url(reservation.id)).json()["status"] == "cancelled"
 
 
+def test_an_admin_cancelling_a_guests_stay_after_the_deadline_refunds_everything(
+    api_client, admin_user, guest, refunds, monkeypatch
+):
+    reservation = stay(guest, days(10), days(13), total_price=Decimal("540.00"))
+    pin_now(monkeypatch, reservation.refund_deadline + timedelta(seconds=1))
+    api_client.force_authenticate(admin_user)
+    response = api_client.post(cancel_url(reservation.id))
+    assert (response.status_code, response.json()["refund"]) == (200, "540.00")
+    assert refunds == [Decimal("540.00")]
+
+
+def test_an_admin_cancelling_their_own_stay_after_the_deadline_refunds_nothing(
+    api_client, admin_user, refunds, monkeypatch
+):
+    reservation = stay(admin_user, days(10), days(13), total_price=Decimal("540.00"))
+    pin_now(monkeypatch, reservation.refund_deadline + timedelta(seconds=1))
+    api_client.force_authenticate(admin_user)
+    response = api_client.post(cancel_url(reservation.id))
+    assert (response.status_code, response.json()["refund"]) == (200, "0.00")
+    assert refunds == []
+
+
 def test_anonymous_is_refused(api_client, guest):
     reservation = stay(guest, days(10), days(12))
     response = api_client.post(cancel_url(reservation.id))
