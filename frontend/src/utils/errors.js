@@ -35,7 +35,8 @@ const STATUS_MESSAGES = {
 }
 
 /**
- * Read an error from allauth (`{errors: [{param, message}]}`) or DRF
+ * Read an error from the API (`{error: {code, message, fields?}}`, see
+ * `docs/api-errors.md`), allauth (`{errors: [{param, message}]}`) or plain DRF
  * (`{field: [msg]}` or `{detail: msg}`) into {@link FormErrors}.
  * Never exposes stack traces or raw server output.
  * @param {unknown} error What the API call threw.
@@ -56,7 +57,13 @@ export function toFormErrors(error) {
   }
 
   const body = error.body
-  if (body && Array.isArray(body.errors)) {
+  if (body?.error && typeof body.error === 'object') {
+    if (body.error.code) result.codes.push(String(body.error.code))
+    add(null, body.error.message)
+    for (const [field, messages] of Object.entries(body.error.fields ?? {})) {
+      for (const message of [messages].flat()) add(field, message)
+    }
+  } else if (body && Array.isArray(body.errors)) {
     for (const item of body.errors) {
       if (item.code) result.codes.push(item.code)
       add(item.param, item.message)

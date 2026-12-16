@@ -35,6 +35,44 @@ describe('toFormErrors', () => {
     })
   })
 
+  it('reads the API error shape with its code', () => {
+    const error = new ApiError(409, {
+      error: { code: 'room_unavailable', message: 'That room was just booked.' },
+    })
+    expect(toFormErrors(error)).toEqual({
+      fields: {},
+      general: ['That room was just booked.'],
+      codes: ['room_unavailable'],
+    })
+  })
+
+  it('reads API field errors, including dotted nested names', () => {
+    const error = new ApiError(400, {
+      error: {
+        code: 'validation_error',
+        message: 'Please check the highlighted fields.',
+        fields: {
+          phone: ['Enter a valid phone number.'],
+          'preferences.bed_type': ['"waterbed" is not a valid choice.'],
+        },
+      },
+    })
+    expect(toFormErrors(error)).toEqual({
+      fields: {
+        phone: ['Enter a valid phone number.'],
+        'preferences.bed_type': ['"waterbed" is not a valid choice.'],
+      },
+      general: ['Please check the highlighted fields.'],
+      codes: ['validation_error'],
+    })
+  })
+
+  it('falls back to the status message when the API error has no message', () => {
+    const result = toFormErrors(new ApiError(401, { error: { code: 'not_authenticated' } }))
+    expect(result.codes).toEqual(['not_authenticated'])
+    expect(result.general[0]).toMatch(/sign in again/)
+  })
+
   it('uses a friendly message when there is no body', () => {
     expect(toFormErrors(new ApiError(500, null)).general).toEqual([
       'Something went wrong on our side. Please try again.',

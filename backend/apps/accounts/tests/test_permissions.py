@@ -57,13 +57,9 @@ def test_role_permissions(users, permission, allowed):
     view = make_view(permission)
     for name, user in users.items():
         expected = 200 if name in allowed else 403
+        if name == "anon":
+            expected = 401  # Signed out is "sign in", not "not allowed" (apps.core.exceptions).
         assert call(view, "get", user) == expected, name
-
-
-@pytest.mark.django_db
-def test_anonymous_is_rejected_by_role_classes(db):
-    for permission in (IsGuest, IsManager, IsAdmin):
-        assert call(make_view(permission), "get", None) in (401, 403)
 
 
 @pytest.mark.django_db
@@ -71,7 +67,7 @@ def test_manager_or_read_only(users):
     view = make_view(IsManagerOrReadOnly)
     for user in users.values():
         assert call(view, "get", user) == 200
-    assert call(view, "post", None) == 403
+    assert call(view, "post", None) == 401
     assert call(view, "post", users["guest"]) == 403
     assert call(view, "post", users["manager"]) == 200
     assert call(view, "post", users["admin"]) == 200
@@ -144,4 +140,4 @@ class TestIsOwnerOrAdmin:
         view = make_object_view(IsOwnerOrAdmin, SimpleNamespace(user=guest))
         request = factory.get("/x/")
         request.user = AnonymousUser()
-        assert view(request).status_code == 403
+        assert view(request).status_code == 401
