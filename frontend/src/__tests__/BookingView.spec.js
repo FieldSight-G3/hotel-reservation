@@ -41,7 +41,7 @@ const OPTIONS = [
     room_type_name: 'Single',
     description: '',
     max_guests: 1,
-    nightly_price: '80.00',
+    nightly_price: '310.00',
     amenities: [],
     available: false,
     total: null,
@@ -129,6 +129,81 @@ describe('BookingView', () => {
     mockApi({ [AVAILABILITY]: () => json(200, none) })
     await mountBooking({ query: { ...STAY, step: 'room' } })
     expect(wrapper.find('[data-test="no-rooms"]').exists()).toBe(true)
+  })
+
+  describe('room filters', () => {
+    const names = () => wrapper.findAll('[data-test="room-option"] h3').map((title) => title.text())
+
+    it('offers each amenity the room types have', async () => {
+      mockApi({ [AVAILABILITY]: () => json(200, OPTIONS) })
+      await mountBooking({ query: { ...STAY, step: 'room' } })
+      expect(wrapper.find('[data-test="amenity-Wi-Fi"]').exists()).toBe(true)
+      expect(wrapper.find('[data-test="clear-filters"]').exists()).toBe(false)
+    })
+
+    it('reads filters from the URL without asking the server again', async () => {
+      const api = mockApi({ [AVAILABILITY]: () => json(200, OPTIONS) })
+      await mountBooking({ query: { ...STAY, step: 'room', amenity: 'Wi-Fi' } })
+      expect(api).toHaveBeenCalledTimes(1)
+      expect(names()).toEqual(['Garden Queen'])
+      expect(wrapper.find('[data-test="filter-count"]').text()).toBe('Showing 1 of 3 room types')
+    })
+
+    it('puts a chosen amenity in the URL', async () => {
+      mockApi({ [AVAILABILITY]: () => json(200, OPTIONS) })
+      const { router } = await mountBooking({ query: { ...STAY, step: 'room' } })
+      await wrapper.find('[data-test="amenity-Wi-Fi"]').trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.query).toEqual({ ...STAY, step: 'room', amenity: ['Wi-Fi'] })
+      expect(names()).toEqual(['Garden Queen'])
+    })
+
+    it('hides booked-up room types when asked', async () => {
+      mockApi({ [AVAILABILITY]: () => json(200, OPTIONS) })
+      const { router } = await mountBooking({ query: { ...STAY, step: 'room' } })
+      wrapper.findComponent({ name: 'VSwitch' }).vm.$emit('update:modelValue', true)
+      await flushPromises()
+      expect(router.currentRoute.value.query.available).toBe('1')
+      expect(names()).toEqual(['Garden Queen'])
+    })
+
+    it('caps the nightly price', async () => {
+      mockApi({ [AVAILABILITY]: () => json(200, OPTIONS) })
+      await mountBooking({ query: { ...STAY, step: 'room', max_price: '130' } })
+      expect(names()).toEqual(['Garden Queen'])
+      expect(wrapper.find('[data-test="price-label"]').text()).toBe('Up to $130.00 a night')
+    })
+
+    it('sorts by price, highest first', async () => {
+      mockApi({ [AVAILABILITY]: () => json(200, OPTIONS) })
+      await mountBooking({ query: { ...STAY, step: 'room', sort: '-price' } })
+      expect(names()).toEqual(['Single', 'Willow Suite', 'Garden Queen'])
+    })
+
+    it('says when nothing matches and clears the filters, keeping the stay', async () => {
+      mockApi({ [AVAILABILITY]: () => json(200, OPTIONS) })
+      const { router } = await mountBooking({
+        query: { ...STAY, step: 'room', amenity: 'Hot tub', sort: 'name' },
+      })
+      expect(wrapper.find('[data-test="no-matches"]').exists()).toBe(true)
+      await wrapper.find('[data-test="no-matches"] button').trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.query).toEqual({ ...STAY, step: 'room', sort: 'name' })
+      expect(names()).toHaveLength(3)
+    })
+
+    it('keeps the filters when moving between steps', async () => {
+      mockApi({ [AVAILABILITY]: () => json(200, OPTIONS) })
+      const { router } = await mountBooking({ query: { ...STAY, step: 'room', amenity: 'Wi-Fi' } })
+      await wrapper.find('[data-test="choose-room"]').trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.query).toEqual({
+        ...STAY,
+        room_type: '1',
+        step: 'review',
+        amenity: ['Wi-Fi'],
+      })
+    })
   })
 
   it('moves to review with the chosen room type and its total', async () => {

@@ -6,19 +6,23 @@
  * two steps work signed out, and a guest who signs in at the last step comes
  * back to it with nothing lost. Holding the room needs an account.
  */
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import FormAlerts from '@/components/FormAlerts.vue'
+import RoomFilters from '@/components/RoomFilters.vue'
 import RoomTypeOption from '@/components/RoomTypeOption.vue'
+import StaySearchForm from '@/components/StaySearchForm.vue'
 import {
-  MAX_GUESTS,
-  currentStep,
-  draftQuery,
-  earliestCheckOut,
-  readDraft,
-  stayErrors,
-} from '@/booking/stay'
+  NO_FILTERS,
+  amenityChoices,
+  applyFilters,
+  filterQuery,
+  isFiltering,
+  priceRange,
+  readFilters,
+} from '@/booking/filters'
+import { currentStep, draftQuery, readDraft } from '@/booking/stay'
 import { useAvailability, useCreateHold } from '@/composables/useBooking'
 import { useSessionStore } from '@/stores/session'
 import { toFormErrors } from '@/utils/errors'
@@ -43,43 +47,50 @@ const steps = [
   { value: 'review', title: 'Review and hold' },
 ]
 const stepIndex = computed(() => steps.findIndex((item) => item.value === step.value))
-const guestChoices = Array.from({ length: MAX_GUESTS }, (_, index) => index + 1)
 
 /** A message carried back to an earlier step, such as "that room was just taken". */
 const notice = ref('')
 
+/** Room filters, kept in the URL next to the draft so every step carries them. */
+const filters = computed(() => readFilters(route.query))
+
 function goTo(nextStep, changes = {}) {
   return router.push({
     name: 'booking',
-    query: draftQuery({ ...draft.value, ...changes }, nextStep),
+    query: {
+      ...draftQuery({ ...draft.value, ...changes }, nextStep),
+      ...filterQuery(filters.value),
+    },
   })
 }
 
 // Step 1: the stay.
-const form = reactive({ checkIn: '', checkOut: '', guests: 1 })
-const showStayErrors = ref(Boolean(route.query.check_in || route.query.check_out))
-const formErrors = computed(() =>
-  showStayErrors.value ? stayErrors({ ...form, roomTypeId: null }, today) : {},
-)
+const showStayErrors = Boolean(route.query.check_in || route.query.check_out)
 
-watch(
-  draft,
-  (value) =>
-    Object.assign(form, { checkIn: value.checkIn, checkOut: value.checkOut, guests: value.guests }),
-  { immediate: true },
-)
-
-function submitStay() {
-  showStayErrors.value = true
-  if (Object.keys(stayErrors({ ...form, roomTypeId: null }, today)).length) return
+function submitStay(stay) {
   notice.value = ''
-  goTo('room', { checkIn: form.checkIn, checkOut: form.checkOut, guests: Number(form.guests) })
+  goTo('room', stay)
 }
 
 // Step 2: the room type.
 const availability = useAvailability(draft, () => step.value !== 'stay')
 const options = computed(() => availability.data.value ?? [])
 const anyAvailable = computed(() => options.value.some((option) => option.available))
+const shownOptions = computed(() => applyFilters(options.value, filters.value))
+const amenities = computed(() => amenityChoices(options.value))
+const prices = computed(() => priceRange(options.value))
+
+/** Change filters in place, so the back button skips each tweak. */
+function setFilters(next) {
+  return router.replace({
+    name: 'booking',
+    query: { ...draftQuery(draft.value, step.value), ...filterQuery(next) },
+  })
+}
+
+function clearFilters() {
+  return setFilters({ ...NO_FILTERS, sort: filters.value.sort })
+}
 const availabilityErrors = computed(() =>
   availability.isError.value ? toFormErrors(availability.error.value).general : [],
 )
@@ -156,44 +167,13 @@ function reserve() {
     <v-card v-if="step === 'stay'" data-test="step-stay">
       <v-card-title as="h2" class="text-h6">When are you staying?</v-card-title>
       <v-card-text>
-        <v-form novalidate @submit.prevent="submitStay">
-          <v-row>
-            <v-col cols="12" sm="4">
-              <v-text-field
-                v-model="form.checkIn"
-                label="Check-in"
-                type="date"
-                :min="today"
-                :error-messages="formErrors.check_in"
-                data-test="check-in"
-              />
-            </v-col>
-            <v-col cols="12" sm="4">
-              <v-text-field
-                v-model="form.checkOut"
-                label="Check-out"
-                type="date"
-                :min="earliestCheckOut(form.checkIn, today)"
-                :error-messages="formErrors.check_out"
-                data-test="check-out"
-              />
-            </v-col>
-            <v-col cols="12" sm="4">
-              <v-select
-                v-model="form.guests"
-                label="Guests"
-                :items="guestChoices"
-                :error-messages="formErrors.guests"
-                data-test="guests"
-              />
-            </v-col>
-          </v-row>
-          <div class="d-flex justify-end">
-            <v-btn type="submit" color="primary" size="large" data-test="see-rooms">
-              See rooms
-            </v-btn>
-          </div>
-        </v-form>
+        <StaySearchForm
+          :check-in="draft.checkIn"
+          :check-out="draft.checkOut"
+          :guests="draft.guests"
+          :show-errors="showStayErrors"
+          @submit="submitStay"
+        />
       </v-card-text>
     </v-card>
 
@@ -253,8 +233,45 @@ function reserve() {
               <v-btn variant="text" @click="goTo('stay')">Change stay</v-btn>
             </template>
           </v-alert>
+
+          <RoomFilters
+            v-if="options.length"
+            :model-value="filters"
+            :amenities="amenities"
+            :price-min="prices.min"
+            :price-max="prices.max"
+            @update:model-value="setFilters"
+          />
+
+          <p
+            v-if="isFiltering(filters) && shownOptions.length"
+            class="text-body-2 text-medium-emphasis mb-3"
+            data-test="filter-count"
+          >
+            Showing {{ shownOptions.length }} of {{ plural(options.length, 'room type') }}
+          </p>
+
+          <v-alert
+            v-if="options.length && !shownOptions.length"
+            type="info"
+            variant="tonal"
+            class="mb-4"
+            data-test="no-matches"
+          >
+            No room types match these filters.
+            <template #append>
+              <v-btn variant="text" @click="clearFilters">Clear filters</v-btn>
+            </template>
+          </v-alert>
+
           <v-row>
-            <v-col v-for="option in options" :key="option.room_type_id" cols="12" sm="6" lg="4">
+            <v-col
+              v-for="option in shownOptions"
+              :key="option.room_type_id"
+              cols="12"
+              sm="6"
+              lg="4"
+            >
               <RoomTypeOption
                 :option="option"
                 :nights="nights"
