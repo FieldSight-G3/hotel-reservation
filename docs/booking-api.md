@@ -64,21 +64,32 @@ Signed in only. Creates a 15-minute hold. Body:
 { "room_type_id": 3, "check_in": "2027-01-05", "check_out": "2027-01-08", "guests": 2 }
 ```
 
-The server picks a free room of that type (`free_rooms`), prices the stay on the server
-(`stay_price`) and saves a `held` reservation with `hold_expires_at` 15 minutes ahead, all in one
-transaction. The database's no-overlap constraint is the final check: if another guest took the
-last room first, the `IntegrityError` becomes `room_unavailable`. The client never sends a price
-or a room number.
+Built in `backend/apps/booking/holds.py` (`create_hold`). The server releases expired holds,
+then tries each free room of the type (`free_rooms`, by room number) and saves a `held`
+reservation priced on the server (`stay_price`) with `hold_expires_at` 15 minutes ahead. The
+database's no-overlap constraint has the last word: if another guest took that room a moment
+earlier, the insert is refused and the next free room is tried. Only when none is left does the
+guest get `room_unavailable`. The client never sends a price, a room number or a guest; any it
+sends are ignored.
 
-Returns `201` with the reservation object from `docs/after-booking-api.md`, plus:
+Returns `201` with:
 
 | Field | Type | Notes |
 |---|---|---|
+| `id`, `room_type_id`, `room_type_name`, `room_number` | | |
+| `check_in`, `check_out`, `num_guests`, `total_price`, `status` | | As in `docs/after-booking-api.md`; `status` is `held`. |
 | `hold_expires_at` | timestamp | When the hold ends if it isn't paid for. |
+| `refund_deadline` | timestamp | |
+
+The `can_cancel`, `refund_if_cancelled` and `can_modify` flags of the after-booking reservation
+object aren't included: a new hold has nothing paid and can only be paid for or released.
+
+Expired holds are also released every minute by `manage.py release_expired_holds`, run by
+EventBridge Scheduler in production (RFP A.8.2).
 
 | Error | HTTP | When |
 |---|---|---|
-| `not_authenticated` | 401 | Signed out, or the session ended. DRF's session authentication answers 403 here by default, so the shared error handler (#4) must send 401. The page treats both as "sign in again". |
+| `not_authenticated` | 401 | Signed out, or the session ended. |
 | `room_unavailable` | 409 | No room of this type is free for the whole stay any more. |
 | `capacity_exceeded` | 400 | The room type can't fit the guest count. |
 | `validation_error` | 400 | Bad dates or guest count, or an unknown room type. |
@@ -97,4 +108,4 @@ Returns `201` with the reservation object from `docs/after-booking-api.md`, plus
 | Endpoint | Signed out | Guest and above | Permission |
 |---|---|---|---|
 | `GET /api/availability/` | Yes | Yes | `AllowAny` |
-| `POST /api/reservations/` | No (401) | Yes, for themselves | `IsAuthenticated`; `guest` is always the signed-in user |
+| `POST /api/reservations/` | No (401) | Yes, for themselves | `IsGuest`; `guest` is always the signed-in user |

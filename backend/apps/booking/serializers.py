@@ -2,7 +2,9 @@
 
 from rest_framework import serializers
 
+from apps.catalog.models import RoomType
 from apps.reservations.hotel_time import hotel_today
+from apps.reservations.models import Reservation
 
 
 class StaySerializer(serializers.Serializer):
@@ -23,6 +25,44 @@ class StaySerializer(serializers.Serializer):
         if attrs["check_out"] <= attrs["check_in"]:
             raise serializers.ValidationError({"check_out": "Check-out must be after check-in."})
         return attrs
+
+
+class HoldRequestSerializer(StaySerializer):
+    """``POST /api/reservations/``: a stay and the room type to hold. No price, no room number."""
+
+    room_type_id = serializers.PrimaryKeyRelatedField(
+        queryset=RoomType.objects.all(),
+        error_messages={"does_not_exist": "That room type doesn't exist."},
+    )
+
+
+class HoldSerializer(serializers.ModelSerializer):
+    """A new hold, in the reservation shape of ``docs/after-booking-api.md``.
+
+    The cancel and change flags come from that API's serializer; a new hold has nothing paid
+    to refund and can't be changed, only paid for or released.
+    """
+
+    room_type_id = serializers.IntegerField(source="room.room_type_id", read_only=True)
+    room_type_name = serializers.CharField(source="room.room_type.name", read_only=True)
+    room_number = serializers.CharField(source="room.number", read_only=True)
+
+    class Meta:
+        model = Reservation
+        fields = [
+            "id",
+            "room_type_id",
+            "room_type_name",
+            "room_number",
+            "check_in",
+            "check_out",
+            "num_guests",
+            "total_price",
+            "status",
+            "hold_expires_at",
+            "refund_deadline",
+        ]
+        read_only_fields = fields
 
 
 class RoomTypeOptionSerializer(serializers.Serializer):
