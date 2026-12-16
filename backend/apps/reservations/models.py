@@ -20,8 +20,9 @@ def date_range(start: str, end: str) -> models.Func:
         models.F(end),
         models.Value("[)"),
         function="daterange",
-        output_field=DateRangeField()
+        output_field=DateRangeField(),
     )
+
 
 class Reservation(models.Model):
     """A guest's stay in one room."""
@@ -57,7 +58,7 @@ class Reservation(models.Model):
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(check_out__gt=models.F("check_in")),
-                name="reservation_checkout_after_checkin"
+                name="reservation_checkout_after_checkin",
             ),
             models.CheckConstraint(
                 condition=models.Q(num_guests__gte=1), name="reservation_guest_count_positive"
@@ -67,16 +68,16 @@ class Reservation(models.Model):
             ),
             models.CheckConstraint(
                 condition=~models.Q(status="held") | models.Q(hold_expires_at__isnull=False),
-                name="reservation_hold_has_expiry"
+                name="reservation_hold_has_expiry",
             ),
             ExclusionConstraint(
                 name="reservation_no_overlapping_active_stays",
                 expressions=[
                     ("room", RangeOperators.EQUAL),
-                    (date_range("check_in", "check_out"), RangeOperators.OVERLAPS)
+                    (date_range("check_in", "check_out"), RangeOperators.OVERLAPS),
                 ],
-                condition=models.Q(status__in=["held", "confirmed"])
-            )
+                condition=models.Q(status__in=["held", "confirmed"]),
+            ),
         ]
 
     def __str__(self) -> str:
@@ -101,6 +102,7 @@ class Reservation(models.Model):
         """
         # Imported here because availability imports this module.
         from apps.reservations.availability import overlapping_blocks, overlapping_reservations
+
         if self.status not in self.ACTIVE_STATUSES or self.room_id is None:
             return
         room, check_in, check_out = self.room, self.check_in, self.check_out
