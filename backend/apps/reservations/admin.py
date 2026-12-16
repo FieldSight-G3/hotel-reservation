@@ -13,4 +13,6 @@ class ReservationAdmin(admin.ModelAdmin):
     list_filter = ["status"]
     search_fields = ["guest__email", "room__number"]
     raw_id_fields = ["guest", "room", "replaces"]
+    # Reservation.save sets the deadline and only ever brings it forward, so it isn't edited here.
+    readonly_fields = ["refund_deadline"]
     date_hierarchy = "check_in"

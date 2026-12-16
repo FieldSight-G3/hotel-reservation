@@ -105,7 +105,8 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 LANGUAGE_CODE = "en-us"
-TIME_ZONE = "UTC"
+# The hotel's time zone. Stay dates and the 15:00 check-in time are local to the hotel.
+TIME_ZONE = "America/Chicago"
 USE_I18N = True
 USE_TZ = True
 
