@@ -1,4 +1,8 @@
-"""Root URL configuration."""
+"""Root URL configuration.
+
+Everything the Vue app calls lives under ``/api/`` so one CloudFront
+behaviour (and the Vite dev proxy) can forward it to Django.
+"""
 
 from django.contrib import admin
 from django.urls import include, path
@@ -7,6 +11,12 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/", include("apps.core.urls")),
+    # allauth headless JSON API, e.g. /api/auth/browser/v1/auth/login.
+    # Its own OpenAPI spec is at /api/auth/openapi.json.
+    path("api/auth/", include("allauth.headless.urls")),
+    # OAuth provider callbacks, e.g. /api/accounts/github/login/callback/.
+    path("api/accounts/", include("allauth.urls")),
+    path("api/users/", include("apps.accounts.urls")),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
 ]

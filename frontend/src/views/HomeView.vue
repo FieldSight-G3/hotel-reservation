@@ -11,7 +11,7 @@ const health = useQuery({
 
 <template>
   <main>
-    <h1>Hotel Reservation System</h1>
+    <h1>Willow</h1>
     <p v-if="health.isPending.value">Checking API…</p>
     <p v-else-if="health.isError.value">API unreachable</p>
     <p v-else>API status: {{ health.data.value.status }}</p>
