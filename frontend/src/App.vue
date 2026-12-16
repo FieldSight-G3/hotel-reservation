@@ -20,6 +20,7 @@ const drawer = ref(false)
  */
 const links = [
   { title: 'Home', icon: 'mdi-home-outline', to: { name: 'home' } },
+  { title: 'Book a room', icon: 'mdi-calendar-check-outline', to: { name: 'booking' } },
   { title: 'My profile', icon: 'mdi-account-outline', to: { name: 'profile' }, auth: true },
 ]
 
