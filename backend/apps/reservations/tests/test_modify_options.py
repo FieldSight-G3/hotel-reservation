@@ -126,7 +126,7 @@ def test_only_the_owner_or_an_admin_sees_the_options(api_client, guest, admin_us
     reservation = booked(guest, make_room(standard), days(10), days(13))
     url = options_url(reservation.id, days(10), days(13), 2)
     anonymous = api_client.get(url)
-    assert (anonymous.status_code, anonymous.json()["error"]["code"]) == (403, "not_authenticated")
+    assert (anonymous.status_code, anonymous.json()["error"]["code"]) == (401, "not_authenticated")
     api_client.force_authenticate(admin_user)
     assert api_client.get(url).status_code == 200
     someone_else = booked(admin_user, make_room(standard), days(10), days(13))

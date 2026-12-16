@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -74,7 +74,7 @@ class TestList:
 
     def test_anonymous_is_refused(self, api_client):
         response = api_client.get(LIST_URL, {"when": "upcoming"})
-        assert response.status_code == 403
+        assert response.status_code == 401
         assert response.json()["error"]["code"] == "not_authenticated"
 
     def test_reads_rooms_without_a_query_per_reservation(self, signed_in, guest):
@@ -106,6 +106,7 @@ class TestReservationObject:
             "total_price": "540.00",
             "status": "confirmed",
             "refund_deadline": timezone.localtime(deadline).isoformat(),
+            "hold_expires_at": None,
             "can_cancel": True,
             "refund_if_cancelled": "540.00",
             "can_modify": True,
@@ -131,8 +132,10 @@ class TestReservationObject:
         assert body["can_modify"] is can_modify
 
     def test_a_held_stay_can_be_cancelled_but_not_changed(self, signed_in, guest):
-        reservation = stay(guest, days(10), days(13), status="held", hold_expires_at=timezone.now())
+        expires = timezone.now() + timedelta(minutes=15)
+        reservation = stay(guest, days(10), days(13), status="held", hold_expires_at=expires)
         body = signed_in.get(f"{LIST_URL}{reservation.id}/").json()
+        assert datetime.fromisoformat(body["hold_expires_at"]) == expires
         assert body["can_cancel"] is True
         assert body["refund_if_cancelled"] == "0.00"
         assert body["can_modify"] is False
@@ -164,4 +167,4 @@ class TestDetail:
 
     def test_anonymous_is_refused(self, api_client, guest):
         reservation = stay(guest, days(10), days(12))
-        assert api_client.get(f"{LIST_URL}{reservation.id}/").status_code == 403
+        assert api_client.get(f"{LIST_URL}{reservation.id}/").status_code == 401

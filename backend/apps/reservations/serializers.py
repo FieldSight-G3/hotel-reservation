@@ -54,6 +54,7 @@ class ReservationSerializer(serializers.ModelSerializer):
             "total_price",
             "status",
             "refund_deadline",
+            "hold_expires_at",
             "can_cancel",
             "refund_if_cancelled",
             "can_modify",

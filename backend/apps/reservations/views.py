@@ -7,7 +7,7 @@ from django.db import transaction
 from django.db.models import Q, QuerySet
 from django.utils import timezone
 from rest_framework import generics
-from rest_framework.exceptions import APIException, ErrorDetail, NotFound
+from rest_framework.exceptions import APIException, NotFound
 from rest_framework.response import Response
 
 from apps.accounts.permissions import IsGuest, IsOwnerOrAdmin
@@ -57,19 +57,7 @@ def issue_refund(reservation: Reservation, amount: Decimal) -> None:
     """Refund the guest's payment; does nothing until payments (#7) connects it to Stripe."""
 
 
-class ErrorShapeMixin:
-    """Return errors as ``{"error": {"code", "message"}}``, the shape the frontend reads."""
-
-    def handle_exception(self, exc: Exception) -> Response:
-        """Let DRF build the error response, then reshape its ``detail``."""
-        response = super().handle_exception(exc)
-        detail = response.data.get("detail") if isinstance(response.data, dict) else None
-        if isinstance(detail, ErrorDetail):
-            response.data = {"error": {"code": detail.code, "message": str(detail)}}
-        return response
-
-
-class MyReservationsMixin(ErrorShapeMixin):
+class MyReservationsMixin:
     """Shared setup: guests only, their own reservations, policies checked at one moment."""
 
     serializer_class = ReservationSerializer
@@ -116,7 +104,7 @@ class MyReservationDetail(MyReservationsMixin, generics.RetrieveAPIView):
             raise NotFound("We couldn't find that reservation.") from None
 
 
-class OwnOrAdminReservationMixin(ErrorShapeMixin):
+class OwnOrAdminReservationMixin:
     """Shared setup: the guest acts on their own reservations, an Admin on anyone's."""
 
     permission_classes = [IsOwnerOrAdmin.using("guest")]

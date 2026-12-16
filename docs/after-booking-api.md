@@ -11,9 +11,8 @@ match it. The rules behind the amounts are in `docs/decisions.md`.
 - Money is a decimal string with two places, for example `"540.00"`. Never a float.
 - A guest only ever sees their own reservations. Someone else's id returns `404`, not `403`, so ids
   can't be probed. The `/api/me/` endpoints are own-only for every role, Admins included.
-- Signing in is required. Session sign-in sends no challenge, so an anonymous request gets `403`
-  with the code `not_authenticated`, not `401`.
-- Errors use one shape:
+- Signing in is required. An anonymous request gets `401` with the code `not_authenticated`.
+- Errors use one shape, from the shared handler in `docs/api-errors.md`:
 
 ```json
 { "error": { "code": "modification_not_allowed", "message": "This reservation can no longer be changed." } }
@@ -34,6 +33,7 @@ Returned by the list, the detail and the change endpoints.
 | `total_price` | money | What the guest has paid for this stay. |
 | `status` | string | `held`, `confirmed`, `cancelled` or `expired`. |
 | `refund_deadline` | timestamp | The last moment to cancel for a full refund. Stored on the reservation; a change can bring it forward but never later. |
+| `hold_expires_at` | timestamp or null | Set while the stay is `held`; the hold page's countdown reads it. |
 | `can_cancel` | boolean | From `refund_for_cancellation` not raising. Hides the Cancel button. |
 | `refund_if_cancelled` | money | From `refund_for_cancellation` with the stored `refund_deadline`, at request time. Shown before confirming. `"0.00"` when `can_cancel` is false. |
 | `can_modify` | boolean | From `ensure_modifiable` not raising. Hides the Change button. |

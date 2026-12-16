@@ -63,6 +63,14 @@ def test_cancelling_after_the_deadline_refunds_nothing(signed_in, guest, refunds
     assert refunds == []
 
 
+def test_releasing_a_held_stay_refunds_nothing(signed_in, guest, refunds):
+    held = stay(guest, days(10), days(13), status="held", hold_expires_at=timezone.now())
+    response = signed_in.post(cancel_url(held.id))
+    assert (response.status_code, response.json()["status"]) == (200, "cancelled")
+    assert response.json()["refund"] == "0.00"
+    assert refunds == []
+
+
 def test_cancelling_releases_the_pending_upgrade_hold(signed_in, guest, refunds):
     original = stay(guest, days(10), days(13))
     upgrade = stay(
@@ -118,5 +126,5 @@ def test_an_admin_can_cancel_a_guests_reservation(api_client, admin_user, guest,
 def test_anonymous_is_refused(api_client, guest):
     reservation = stay(guest, days(10), days(12))
     response = api_client.post(cancel_url(reservation.id))
-    assert response.status_code == 403
+    assert response.status_code == 401
     assert response.json()["error"]["code"] == "not_authenticated"
