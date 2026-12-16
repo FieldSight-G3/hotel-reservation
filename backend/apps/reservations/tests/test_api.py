@@ -16,24 +16,30 @@ pytestmark = pytest.mark.django_db
 CONFIRMED = Reservation.Status.CONFIRMED
 LIST_URL = "/api/me/reservations/"
 
+
 def days(n):
     return hotel_today() + timedelta(days=n)
+
 
 def stay(guest, check_in, check_out, room=None, **fields):
     values = {"guest": guest, "status": CONFIRMED, "hold_expires_at": None}
     values.update(fields)
     return make_reservation(room or make_room(), check_in, check_out, **values)
 
+
 def ids(response):
     return [reservation["id"] for reservation in response.json()]
+
 
 @pytest.fixture
 def signed_in(api_client, guest):
     api_client.force_authenticate(guest)
     return api_client
 
+
 def pin_now(monkeypatch, moment):
     monkeypatch.setattr(views, "current_time", lambda: moment)
+
 
 class TestList:
     def test_upcoming_is_active_stays_not_checked_out_soonest_first(self, signed_in, guest):
@@ -80,11 +86,13 @@ class TestList:
         reservation_queries = [q for q in queries if "reservations_reservation" in q["sql"]]
         assert len(reservation_queries) == 1
 
+
 class TestReservationObject:
     def test_has_the_contract_fields(self, signed_in, guest):
         room = make_room(make_room_type(name="Deluxe King"), number="204")
-        reservation = stay(guest, days(10), days(13), room=room, num_guests=2,
-                           total_price=Decimal("540.00"))
+        reservation = stay(
+            guest, days(10), days(13), room=room, num_guests=2, total_price=Decimal("540.00")
+        )
         body = signed_in.get(f"{LIST_URL}{reservation.id}/").json()
         deadline = normal_refund_deadline(days(10))
         assert body == {
@@ -100,15 +108,18 @@ class TestReservationObject:
             "refund_deadline": timezone.localtime(deadline).isoformat(),
             "can_cancel": True,
             "refund_if_cancelled": "540.00",
-            "can_modify": True
+            "can_modify": True,
         }
 
-    @pytest.mark.parametrize("offset, can_cancel, refund, can_modify", [
-        (timedelta(seconds=-1), True, "540.00", True),
-        (timedelta(0), True, "540.00", True),
-        (timedelta(seconds=1), True, "0.00", True),
-        (timedelta(hours=48), False, "0.00", False)
-    ])
+    @pytest.mark.parametrize(
+        "offset, can_cancel, refund, can_modify",
+        [
+            (timedelta(seconds=-1), True, "540.00", True),
+            (timedelta(0), True, "540.00", True),
+            (timedelta(seconds=1), True, "0.00", True),
+            (timedelta(hours=48), False, "0.00", False),
+        ],
+    )
     def test_cancel_and_change_around_the_refund_deadline(
         self, signed_in, guest, monkeypatch, offset, can_cancel, refund, can_modify
     ):
@@ -130,8 +141,11 @@ class TestReservationObject:
         reservation = stay(guest, days(10), days(13), status="cancelled")
         body = signed_in.get(f"{LIST_URL}{reservation.id}/").json()
         assert (body["can_cancel"], body["refund_if_cancelled"], body["can_modify"]) == (
-            False, "0.00", False
+            False,
+            "0.00",
+            False,
         )
+
 
 class TestDetail:
     def test_another_guests_reservation_is_a_404(self, signed_in, make_user):

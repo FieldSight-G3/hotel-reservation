@@ -25,10 +25,11 @@ def cancellation_refund(reservation: Reservation, now: datetime) -> Decimal | No
             amount_paid(reservation),
             reservation.check_in,
             reservation.refund_deadline,
-            now
+            now,
         )
     except CancellationNotAllowed:
         return None
+
 
 class ReservationSerializer(serializers.ModelSerializer):
     """A reservation with what the guest may still do with it, as of ``context["now"]``."""
@@ -55,7 +56,7 @@ class ReservationSerializer(serializers.ModelSerializer):
             "refund_deadline",
             "can_cancel",
             "refund_if_cancelled",
-            "can_modify"
+            "can_modify",
         ]
         read_only_fields = fields
 

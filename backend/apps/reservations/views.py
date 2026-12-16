@@ -17,11 +17,13 @@ def current_time() -> datetime:
     """Return now. Tests replace this to pin the moment the policies are checked against."""
     return timezone.now()
 
+
 class BadRequest(APIException):
     """A 400 for a request the API can't answer, such as an unknown ``when``."""
 
     status_code = 400
     default_code = "validation_error"
+
 
 class ErrorShapeMixin:
     """Return errors as ``{"error": {"code", "message"}}``, the shape the frontend reads."""
@@ -33,6 +35,7 @@ class ErrorShapeMixin:
         if isinstance(detail, ErrorDetail):
             response.data = {"error": {"code": detail.code, "message": str(detail)}}
         return response
+
 
 class MyReservationsMixin(ErrorShapeMixin):
     """Shared setup: guests only, their own reservations, policies checked at one moment."""
@@ -53,6 +56,7 @@ class MyReservationsMixin(ErrorShapeMixin):
         """Add the request's moment for the cancel and change policies."""
         return {**super().get_serializer_context(), "now": self.now}
 
+
 class MyReservationList(MyReservationsMixin, generics.ListAPIView):
     """List the guest's upcoming (soonest first) or past (most recent first) reservations."""
 
@@ -67,6 +71,7 @@ class MyReservationList(MyReservationsMixin, generics.ListAPIView):
         if when == "past":
             return reservations.exclude(upcoming).order_by("-check_in", "-id")
         raise BadRequest("Ask for when=upcoming or when=past.")
+
 
 class MyReservationDetail(MyReservationsMixin, generics.RetrieveAPIView):
     """One of the guest's reservations. Anyone else's is a 404, so ids can't be probed."""
