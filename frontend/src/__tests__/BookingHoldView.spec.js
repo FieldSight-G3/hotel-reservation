@@ -27,7 +27,7 @@ function reservation(overrides = {}) {
 let wrapper
 let queryClient
 
-async function mountHold() {
+async function mountHold({ cached } = {}) {
   const pinia = createPinia()
   setActivePinia(pinia)
   const router = createRouter({
@@ -40,6 +40,7 @@ async function mountHold() {
   await router.push({ name: 'booking-hold', params: { id: '42' } })
   await router.isReady()
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  if (cached) queryClient.setQueryData(['hold', '42'], cached)
   wrapper = mount(BookingHoldView, {
     global: { plugins: [pinia, router, [VueQueryPlugin, { queryClient }], createVuetify()] },
   })
@@ -100,6 +101,15 @@ describe('BookingHoldView', () => {
     await flushPromises()
     expect(api).toHaveBeenCalledWith('/api/reservations/42/cancel/', expect.anything())
     expect(router.currentRoute.value.query.step).toBe('room')
+  })
+
+  it('keeps showing a hold it just created when reloading it fails', async () => {
+    mockApi({
+      'GET /api/me/reservations/42/': () => json(404, { error: { code: 'not_found' } }),
+    })
+    await mountHold({ cached: reservation() })
+    expect(wrapper.find('[data-test="hold-active"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain("We couldn't find that hold.")
   })
 
   it('says when the hold does not exist', async () => {

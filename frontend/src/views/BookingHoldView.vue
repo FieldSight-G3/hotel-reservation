@@ -77,7 +77,8 @@ function releaseHold() {
 
       <v-skeleton-loader v-if="hold.isPending.value" type="article, actions" />
 
-      <template v-else-if="hold.isError.value">
+      <!-- A hold just created is already cached; keep showing it if a reload fails. -->
+      <template v-else-if="hold.isError.value && !reservation">
         <FormAlerts :messages="loadErrors" />
         <v-btn :to="{ name: 'booking' }" color="primary">Book a room</v-btn>
       </template>
