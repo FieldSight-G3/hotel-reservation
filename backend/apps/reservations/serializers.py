@@ -10,12 +10,19 @@ from apps.modifications.policy import ModificationNotAllowed, ensure_modifiable
 from apps.reservations.models import Reservation
 
 
+def amount_paid(reservation: Reservation) -> Decimal:
+    """Return what the guest has paid so far; will come from the payment records once #7 lands."""
+    if reservation.status == Reservation.Status.HELD:
+        return Decimal("0.00")
+    return reservation.total_price
+
+
 def cancellation_refund(reservation: Reservation, now: datetime) -> Decimal | None:
     """Return what cancelling now would refund, or ``None`` if it can't be cancelled."""
     try:
         return refund_for_cancellation(
             reservation.status,
-            reservation.total_price,
+            amount_paid(reservation),
             reservation.check_in,
             reservation.refund_deadline,
             now

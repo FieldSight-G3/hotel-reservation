@@ -123,6 +123,7 @@ class TestReservationObject:
         reservation = stay(guest, days(10), days(13), status="held", hold_expires_at=timezone.now())
         body = signed_in.get(f"{LIST_URL}{reservation.id}/").json()
         assert body["can_cancel"] is True
+        assert body["refund_if_cancelled"] == "0.00"
         assert body["can_modify"] is False
 
     def test_a_cancelled_stay_has_nothing_to_offer(self, signed_in, guest):
