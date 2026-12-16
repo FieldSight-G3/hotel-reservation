@@ -14,10 +14,12 @@ AFTER = ("reservations", "0005_reservation_refund_deadline")
 # Daylight saving time starts on March 14, 2027, inside the 48 hours before this check-in.
 AFTER_DST_STARTS = date(2027, 3, 15)
 
+
 def migrate(target):
     executor = MigrationExecutor(connection)
     executor.migrate([target])
     return executor.loader.project_state([target]).apps
+
 
 @pytest.fixture
 def old_apps(transactional_db):
@@ -25,6 +27,7 @@ def old_apps(transactional_db):
     yield migrate(BEFORE)
     executor = MigrationExecutor(connection)
     executor.migrate(executor.loader.graph.leaf_nodes())
+
 
 def make_old_reservation(apps, room, guest, check_in, check_out, replaces=None):
     return apps.get_model("reservations", "Reservation").objects.create(
@@ -35,8 +38,9 @@ def make_old_reservation(apps, room, guest, check_in, check_out, replaces=None):
         num_guests=1,
         status="confirmed",
         total_price=Decimal("100.00"),
-        replaces=replaces
+        replaces=replaces,
     )
+
 
 def test_0005_gives_every_reservation_the_deadline_save_would(old_apps):
     room_type = old_apps.get_model("catalog", "RoomType").objects.create(
@@ -66,5 +70,5 @@ def test_0005_gives_every_reservation_the_deadline_save_would(old_apps):
         first.pk: normal_refund_deadline(date(2027, 1, 5)),
         second.pk: upgraded_deadline,
         third.pk: upgraded_deadline,
-        dst.pk: normal_refund_deadline(AFTER_DST_STARTS)
+        dst.pk: normal_refund_deadline(AFTER_DST_STARTS),
     }

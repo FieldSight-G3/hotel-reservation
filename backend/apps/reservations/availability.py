@@ -25,21 +25,24 @@ def overlapping_reservations(
         room=room,
         status__in=Reservation.ACTIVE_STATUSES,
         check_in__lt=check_out,
-        check_out__gt=check_in
+        check_out__gt=check_in,
     )
     if ignoring is not None:
         reservations = reservations.exclude(pk=ignoring.pk)
     return reservations
 
+
 def overlapping_blocks(room: Room | OuterRef, start: date, end: date) -> QuerySet[RoomBlock]:
     """Find a room's blocks that overlap a period."""
     return RoomBlock.objects.filter(room=room, start_date__lt=end, end_date__gt=start)
+
 
 def current_and_future_reservations() -> QuerySet[Reservation]:
     """Find the held and confirmed reservations whose stay hasn't ended yet."""
     return Reservation.objects.filter(
         status__in=Reservation.ACTIVE_STATUSES, check_out__gt=hotel_today()
     )
+
 
 def free_rooms(
     room_type: RoomType, check_in: date, check_out: date, *, ignoring: Reservation | None = None
@@ -49,6 +52,7 @@ def free_rooms(
     blocked = overlapping_blocks(OuterRef("pk"), check_in, check_out)
     rooms = Room.objects.filter(room_type=room_type, is_active=True)
     return rooms.exclude(Exists(taken)).exclude(Exists(blocked))
+
 
 def room_type_options(
     check_in: date, check_out: date, guests: int, *, ignoring: Reservation | None = None
