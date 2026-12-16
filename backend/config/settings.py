@@ -48,6 +48,8 @@ INSTALLED_APPS = [
     # Local apps
     "apps.core",
     "apps.accounts",
+    "apps.catalog",
+    "apps.reservations",
 ]
 
 # Custom user from the very first migration; other apps must reference it as
