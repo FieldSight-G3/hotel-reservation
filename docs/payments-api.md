@@ -29,7 +29,8 @@ In `apps.payments.services`:
    the webhook is on its way.
 
 ```python
-amount = refund_for_cancellation(status, amount_paid(reservation), check_in, now)
+paid = amount_paid(reservation)
+amount = refund_for_cancellation(status, paid, check_in, reservation.refund_deadline, now)
 refund_reservation(reservation, amount, key=f"cancel-{reservation.pk}")
 # then set the status to cancelled
 ```
