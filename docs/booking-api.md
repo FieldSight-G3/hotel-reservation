@@ -46,6 +46,9 @@ cheapest first:
 A room type that can't fit the guest count comes back with `available: false`, not an error, so
 the guest still sees what exists.
 
+Holds whose 15 minutes have run out are released (set to `expired`) before the search, so an
+abandoned checkout never hides a free room. Built in `backend/apps/booking/views.py`.
+
 | Error | HTTP | When |
 |---|---|---|
 | `validation_error` | 400 | Missing or bad dates or guest count. |
