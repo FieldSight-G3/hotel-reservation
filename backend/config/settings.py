@@ -181,7 +181,13 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.IsAuthenticated",
     ],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    # Every error as {"error": {"code", "message", "fields"?}}; see docs/api-errors.md.
+    "EXCEPTION_HANDLER": "apps.core.exceptions.api_exception_handler",
 }
+
+# A failed CSRF check on a plain Django view (such as allauth's) answers in the
+# same JSON shape under /api/.
+CSRF_FAILURE_VIEW = "apps.core.views.csrf_failure"
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "Hotel Reservation System API",

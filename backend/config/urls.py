@@ -21,3 +21,7 @@ urlpatterns = [
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
 ]
+
+# JSON errors under /api/, Django's usual pages elsewhere (see apps.core.views).
+handler404 = "apps.core.views.not_found"
+handler500 = "apps.core.views.server_error"
