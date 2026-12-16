@@ -73,6 +73,7 @@ class TestSignUpAndSignIn:
             f"{AUTH}/auth/login", {"email": guest.email, "password": PASSWORD}, format="json"
         )
         assert response.status_code == 403
+        assert response.json()["error"]["code"] == "csrf_failed"
 
     def test_session_is_401_when_signed_out(self):
         assert APIClient().get(f"{AUTH}/auth/session").status_code == 401
@@ -85,7 +86,7 @@ class TestSignUpAndSignIn:
         assert client.get(ME).status_code == 200
         client.defaults["HTTP_X_CSRFTOKEN"] = client.cookies["csrftoken"].value
         client.delete(f"{AUTH}/auth/session")
-        assert client.get(ME).status_code == 403
+        assert client.get(ME).status_code == 401
 
 
 @pytest.mark.django_db
@@ -113,7 +114,9 @@ class TestGitHubProviderToggle:
 @pytest.mark.django_db
 class TestMe:
     def test_requires_sign_in(self, api_client):
-        assert api_client.get(ME).status_code == 403
+        response = api_client.get(ME)
+        assert response.status_code == 401
+        assert response.json()["error"]["code"] == "not_authenticated"
 
     def test_read_profile(self, api_client, manager):
         api_client.force_authenticate(manager)
@@ -157,6 +160,12 @@ class TestMe:
         api_client.force_authenticate(guest)
         response = api_client.patch(ME, payload, format="json")
         assert response.status_code == 400
+        assert response.json()["error"]["code"] == "validation_error"
+
+    def test_preference_errors_name_the_nested_field(self, api_client, guest):
+        api_client.force_authenticate(guest)
+        response = api_client.patch(ME, {"preferences": {"bed_type": "waterbed"}}, format="json")
+        assert list(response.json()["error"]["fields"]) == ["preferences.bed_type"]
 
     def test_cannot_change_email_role_or_stripe_id(self, api_client, guest):
         api_client.force_authenticate(guest)
@@ -177,7 +186,7 @@ class TestMe:
         guest.refresh_from_db()
         assert guest.is_active is False
         assert User.objects.filter(pk=guest.pk).exists()
-        assert client.get(ME).status_code == 403
+        assert client.get(ME).status_code == 401
 
 
 @pytest.mark.django_db
