@@ -5,8 +5,19 @@ from rest_framework.test import APIClient
 
 from apps.accounts.models import User
 from apps.accounts.roles import Role, set_role
+from apps.payments.fake_gateway import FakeGateway
+from apps.payments.gateway import get_gateway
 
 PASSWORD = "Sunny-Beach-2026!"
+
+
+@pytest.fixture(autouse=True)
+def payment_gateway(settings):
+    """Replace Stripe with an in-memory fake in every test, so none can contact Stripe."""
+    settings.PAYMENT_GATEWAY = f"{FakeGateway.__module__}.{FakeGateway.__name__}"
+    get_gateway.cache_clear()
+    yield get_gateway()
+    get_gateway.cache_clear()
 
 
 @pytest.fixture

@@ -98,6 +98,7 @@ New Django apps go in `backend/apps/<name>/` and are registered as `apps.<name>`
 | `DATABASE_URL` | backend | `postgres://user:pass@host:port/db` |
 | `CORS_ALLOWED_ORIGINS` | backend | Frontend origins (CloudFront URL in production) |
 | `CSRF_TRUSTED_ORIGINS` | backend | Same as above |
+| `STRIPE_SECRET_KEY` | backend | Stripe test-mode secret key |
 | `VITE_API_BASE_URL` | frontend | API URL in production; empty in development |
 
 Never commit real values. In AWS they come from Secrets Manager or SSM Parameter Store.
