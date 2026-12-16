@@ -1,0 +1,28 @@
+import { useMutation, useQueryClient } from '@tanstack/vue-query'
+
+import { modifyReservation } from '@/api/reservations'
+
+const errorMessages = {
+  modification_not_allowed: 'This reservation can no longer be changed.',
+  upgrade_pending:
+    'You already have a change waiting for payment. To start again, cancel it in My reservations, ' +
+    'where it shows as Awaiting payment, or wait for its hold to run out.',
+  room_unavailable:
+    'That room was just booked for your dates. Please choose another room or different dates.'
+}
+
+/** Change a reservation, then reload the reservation queries, even if the room was just taken. */
+export function useModifyReservation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, change }) => modifyReservation(id, change),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['reservations'] })
+  })
+}
+
+/** Turn a failed change into a message a guest can act on. */
+export function modifyErrorMessage(error) {
+  const body = error?.body?.error
+  const fallback = "We couldn't change this reservation. Please try again."
+  return errorMessages[body?.code] ?? body?.message ?? fallback
+}

@@ -48,6 +48,8 @@ INSTALLED_APPS = [
     # Local apps
     "apps.core",
     "apps.accounts",
+    "apps.catalog",
+    "apps.reservations",
 ]
 
 # Custom user from the very first migration; other apps must reference it as
@@ -101,7 +103,8 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 LANGUAGE_CODE = "en-us"
-TIME_ZONE = "UTC"
+# The hotel's time zone. Stay dates and the 15:00 check-in time are local to the hotel.
+TIME_ZONE = "America/Chicago"
 USE_I18N = True
 USE_TZ = True
 

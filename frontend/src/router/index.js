@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
+import { reservationRoutes } from './reservationRoutes'
 import HomeView from '@/views/HomeView.vue'
 import { useSessionStore } from '@/stores/session'
 import { createAuthGuard } from './guards'
@@ -47,6 +48,7 @@ export const routes = [
     component: () => import('@/views/ForbiddenView.vue'),
     meta: { title: 'No access' },
   },
+  ...reservationRoutes,
   {
     path: '/:pathMatch(.*)*',
     name: 'not-found',
