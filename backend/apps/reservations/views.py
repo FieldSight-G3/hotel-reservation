@@ -1,16 +1,20 @@
-"""The signed-in guest's own reservations, for the My reservations page."""
+"""The signed-in guest's own reservations, for the My reservations and Cancel pages."""
 
 from datetime import datetime
+from decimal import Decimal
 
+from django.db import transaction
 from django.db.models import Q, QuerySet
 from django.utils import timezone
 from rest_framework import generics
 from rest_framework.exceptions import APIException, ErrorDetail, NotFound
 from rest_framework.response import Response
 
-from apps.accounts.permissions import IsGuest
+from apps.accounts.permissions import IsGuest, IsOwnerOrAdmin
+from apps.accounts.roles import Role, has_role
+from apps.cancellations.policy import CancellationNotAllowed, refund_for_cancellation
 from apps.reservations.models import Reservation
-from apps.reservations.serializers import ReservationSerializer
+from apps.reservations.serializers import ReservationSerializer, amount_paid
 
 
 def current_time() -> datetime:
@@ -23,6 +27,17 @@ class BadRequest(APIException):
 
     status_code = 400
     default_code = "validation_error"
+
+
+class CancellationConflict(APIException):
+    """A 409 for a reservation the cancellation policy no longer lets the guest cancel."""
+
+    status_code = 409
+    default_code = "cancellation_not_allowed"
+
+
+def issue_refund(reservation: Reservation, amount: Decimal) -> None:
+    """Refund the guest's payment; does nothing until payments (#7) connects it to Stripe."""
 
 
 class ErrorShapeMixin:
@@ -82,3 +97,45 @@ class MyReservationDetail(MyReservationsMixin, generics.RetrieveAPIView):
             return self.get_queryset().get(pk=self.kwargs["pk"])
         except Reservation.DoesNotExist:
             raise NotFound("We couldn't find that reservation.") from None
+
+
+class CancelReservation(ErrorShapeMixin, generics.GenericAPIView):
+    """Cancel a reservation, refund what the policy allows and release its pending upgrade."""
+
+    permission_classes = [IsOwnerOrAdmin.using("guest")]
+
+    def get_queryset(self) -> QuerySet[Reservation]:
+        """Return every reservation for an Admin, otherwise only the user's own."""
+        reservations = Reservation.objects.select_related("room__room_type")
+        if has_role(self.request.user, Role.ADMIN):
+            return reservations
+        return reservations.filter(guest=self.request.user)
+
+    def post(self, request, pk: int) -> Response:
+        """Refund, cancel and release the hold in one transaction, with the reservation locked."""
+        now = current_time()
+        with transaction.atomic():
+            try:
+                reservation = self.get_queryset().select_for_update(of=("self",)).get(pk=pk)
+            except Reservation.DoesNotExist:
+                raise NotFound("We couldn't find that reservation.") from None
+            self.check_object_permissions(request, reservation)
+            try:
+                refund = refund_for_cancellation(
+                    reservation.status,
+                    amount_paid(reservation),
+                    reservation.check_in,
+                    reservation.refund_deadline,
+                    now,
+                )
+            except CancellationNotAllowed as error:
+                raise CancellationConflict(str(error)) from None
+            if refund > 0:
+                issue_refund(reservation, refund)
+            reservation.status = Reservation.Status.CANCELLED
+            reservation.save(update_fields=["status", "updated_at"])
+            reservation.upgrades.filter(status=Reservation.Status.HELD).update(
+                status=Reservation.Status.CANCELLED
+            )
+        body = ReservationSerializer(reservation, context={"now": now}).data
+        return Response({**body, "refund": f"{refund:.2f}"})

@@ -59,6 +59,10 @@ No body. Applies `refund_for_cancellation`, issues the Stripe refund, then sets 
 
 Returns the reservation object plus `refund` (money).
 
+The guest can cancel their own reservations and an Admin can cancel anyone's. Someone else's or a
+missing id returns `404` with the code `not_found`. Until payments (#7) lands, the refund goes
+through `issue_refund` in `apps/reservations/views.py`, which does nothing yet.
+
 | Error | HTTP | When |
 |---|---|---|
 | `cancellation_not_allowed` | 409 | Check-in time has passed, or it's already cancelled or expired. |
