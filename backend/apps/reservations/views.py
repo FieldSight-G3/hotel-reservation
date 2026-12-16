@@ -1,6 +1,6 @@
-"""The signed-in guest's own reservations, for the My reservations and Cancel pages."""
+"""The signed-in guest's own reservations, for the My reservations, Cancel and Change pages."""
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from django.db import transaction
@@ -13,6 +13,16 @@ from rest_framework.response import Response
 from apps.accounts.permissions import IsGuest, IsOwnerOrAdmin
 from apps.accounts.roles import Role, has_role
 from apps.cancellations.policy import CancellationNotAllowed, refund_for_cancellation
+from apps.catalog.models import RoomType
+from apps.catalog.pricing import stay_price
+from apps.modifications.policy import (
+    InvalidStay,
+    ModificationNotAllowed,
+    ensure_modifiable,
+    price_difference,
+    validate_stay,
+)
+from apps.reservations.availability import free_rooms
 from apps.reservations.models import Reservation
 from apps.reservations.serializers import ReservationSerializer, amount_paid
 
@@ -34,6 +44,13 @@ class CancellationConflict(APIException):
 
     status_code = 409
     default_code = "cancellation_not_allowed"
+
+
+class ModificationConflict(APIException):
+    """A 409 for a reservation the modification policy no longer lets the guest change."""
+
+    status_code = 409
+    default_code = "modification_not_allowed"
 
 
 def issue_refund(reservation: Reservation, amount: Decimal) -> None:
@@ -99,8 +116,8 @@ class MyReservationDetail(MyReservationsMixin, generics.RetrieveAPIView):
             raise NotFound("We couldn't find that reservation.") from None
 
 
-class CancelReservation(ErrorShapeMixin, generics.GenericAPIView):
-    """Cancel a reservation, refund what the policy allows and release its pending upgrade."""
+class OwnOrAdminReservationMixin(ErrorShapeMixin):
+    """Shared setup: the guest acts on their own reservations, an Admin on anyone's."""
 
     permission_classes = [IsOwnerOrAdmin.using("guest")]
 
@@ -110,6 +127,10 @@ class CancelReservation(ErrorShapeMixin, generics.GenericAPIView):
         if has_role(self.request.user, Role.ADMIN):
             return reservations
         return reservations.filter(guest=self.request.user)
+
+
+class CancelReservation(OwnOrAdminReservationMixin, generics.GenericAPIView):
+    """Cancel a reservation, refund what the policy allows and release its pending upgrade."""
 
     def post(self, request, pk: int) -> Response:
         """Refund, cancel and release the hold in one transaction, with the reservation locked."""
@@ -139,3 +160,92 @@ class CancelReservation(ErrorShapeMixin, generics.GenericAPIView):
             )
         body = ReservationSerializer(reservation, context={"now": now}).data
         return Response({**body, "refund": f"{refund:.2f}"})
+
+
+def requested_stay(params: dict) -> tuple[date, date, int]:
+    """Read ``check_in``, ``check_out`` and ``guests`` from the query string."""
+    try:
+        check_in = date.fromisoformat(params["check_in"])
+        check_out = date.fromisoformat(params["check_out"])
+        guests = int(params["guests"])
+    except (KeyError, ValueError):
+        raise BadRequest(
+            "Send check_in and check_out as YYYY-MM-DD and guests as a whole number."
+        ) from None
+    return check_in, check_out, guests
+
+
+def unavailable_option(room_type: RoomType) -> dict:
+    """Return a room type the guest can't change to, with no price."""
+    return {
+        "room_type_id": room_type.id,
+        "room_type_name": room_type.name,
+        "max_guests": room_type.max_guests,
+        "available": False,
+        "new_total": None,
+        "difference": None,
+    }
+
+
+def change_option(
+    reservation: Reservation,
+    room_type: RoomType,
+    check_in: date,
+    check_out: date,
+    guests: int,
+    now: datetime,
+) -> dict:
+    """Return whether the reservation can change to this room type and stay, and what it costs.
+
+    A costlier change is held as a new reservation that can't overlap the current one, so the
+    current stay keeps blocking its own room; otherwise it doesn't block it.
+    """
+    if guests > room_type.max_guests:
+        return unavailable_option(room_type)
+    new_total = stay_price(room_type, check_in, check_out)
+    difference = price_difference(
+        amount_paid(reservation), new_total, reservation.refund_deadline, now
+    )
+    ignoring = None if difference > 0 else reservation
+    if not free_rooms(room_type, check_in, check_out, ignoring=ignoring).exists():
+        return unavailable_option(room_type)
+    return {
+        **unavailable_option(room_type),
+        "available": True,
+        "new_total": f"{new_total:.2f}",
+        "difference": f"{difference:.2f}",
+    }
+
+
+class ModifyOptions(OwnOrAdminReservationMixin, generics.GenericAPIView):
+    """Every room type the reservation could change to for a new stay, with its price."""
+
+    def get(self, request, pk: int) -> Response:
+        """Check the reservation can change and the stay is valid, then list the options."""
+        now = current_time()
+        reservation = self.get_reservation(pk)
+        try:
+            ensure_modifiable(reservation.status, reservation.check_in, now)
+        except ModificationNotAllowed as error:
+            raise ModificationConflict(str(error)) from None
+        check_in, check_out, guests = requested_stay(request.query_params)
+        today = timezone.localtime(now, timezone.get_default_timezone()).date()
+        try:
+            # Capacity is checked per room type below, so it isn't an error here.
+            validate_stay(check_in, check_out, guests, capacity=guests, today=today)
+        except InvalidStay as error:
+            raise BadRequest(str(error)) from None
+        options = [
+            change_option(reservation, room_type, check_in, check_out, guests, now)
+            for room_type in RoomType.objects.all()
+        ]
+        return Response(options)
+
+    def get_reservation(self, pk: int) -> Reservation:
+        """Return the reservation if this user may see it, otherwise a 404."""
+        try:
+            reservation = self.get_queryset().get(pk=pk)
+        except Reservation.DoesNotExist:
+            raise NotFound("We couldn't find that reservation.") from None
+        self.check_object_permissions(self.request, reservation)
+        return reservation

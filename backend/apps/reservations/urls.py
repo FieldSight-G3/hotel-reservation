@@ -1,4 +1,4 @@
-"""URL routes for the guest's reservations and cancelling one."""
+"""URL routes for the guest's reservations and cancelling or changing one."""
 
 from django.urls import path
 
@@ -11,5 +11,10 @@ urlpatterns = [
         "reservations/<int:pk>/cancel/",
         views.CancelReservation.as_view(),
         name="cancel-reservation",
+    ),
+    path(
+        "reservations/<int:pk>/modify-options/",
+        views.ModifyOptions.as_view(),
+        name="modify-options",
     ),
 ]
