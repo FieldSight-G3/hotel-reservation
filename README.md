@@ -36,8 +36,9 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. It should show "API status: ok". The Vite dev server
-proxies `/api` to Django, so the browser sees one origin.
+Open http://localhost:5173 and search for a stay; room types for your dates mean the
+API is up. http://localhost:5173/api/health/ should answer `{"status": "ok"}`. The
+Vite dev server proxies `/api` to Django, so the browser sees one origin.
 
 - API docs (Swagger UI): http://localhost:8000/api/docs/
 - OpenAPI schema: http://localhost:8000/api/schema/

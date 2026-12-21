@@ -17,6 +17,10 @@ urlpatterns = [
     # OAuth provider callbacks, e.g. /api/accounts/github/login/callback/.
     path("api/accounts/", include("allauth.urls")),
     path("api/users/", include("apps.accounts.urls")),
+    # Room types, rooms and amenities: /api/room-types/, /api/rooms/, /api/amenities/.
+    path("api/", include("apps.catalog.urls")),
+    # Booking: /api/availability/ and POST /api/reservations/ (docs/booking-api.md).
+    path("api/", include("apps.booking.urls")),
     path("api/payments/", include("apps.payments.urls")),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),

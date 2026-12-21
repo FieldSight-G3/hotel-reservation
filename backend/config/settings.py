@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.catalog",
     "apps.reservations",
+    "apps.booking",
     "apps.payments",
 ]
 

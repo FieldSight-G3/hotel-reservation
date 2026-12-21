@@ -6,7 +6,7 @@ const hotelDateFormat = new Intl.DateTimeFormat('en-US', {
   timeZone: HOTEL_TIME_ZONE,
   year: 'numeric',
   month: '2-digit',
-  day: '2-digit'
+  day: '2-digit',
 })
 const timeFormat = new Intl.DateTimeFormat('en-US', { timeStyle: 'short' })
 const moneyFormat = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
@@ -27,7 +27,7 @@ export function toIsoDate(date) {
 /** Find the date at the hotel at a moment, whatever the guest's own time zone. */
 export function hotelToday(now = new Date()) {
   const parts = Object.fromEntries(
-    hotelDateFormat.formatToParts(now).map(({ type, value }) => [type, value])
+    hotelDateFormat.formatToParts(now).map(({ type, value }) => [type, value]),
   )
   return `${parts.year}-${parts.month}-${parts.day}`
 }

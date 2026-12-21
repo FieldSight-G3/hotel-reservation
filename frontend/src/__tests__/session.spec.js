@@ -103,6 +103,23 @@ describe('session store', () => {
   })
 })
 
+describe('loginWithProvider', () => {
+  it('keeps a whole booking URL, every query parameter included, for the way back', () => {
+    setActivePinia(createPinia())
+    const session = useSessionStore()
+    const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {})
+    const next = '/book?check_in=2027-03-04&check_out=2027-03-07&guests=2&room_type=1&step=review'
+    session.loginWithProvider('github', next)
+    const form = document.querySelector('form')
+    const callback = new URL(new FormData(form).get('callback_url'), 'http://localhost')
+    expect(callback.pathname).toBe('/auth/callback')
+    expect(callback.searchParams.get('next')).toBe(next)
+    expect(submit).toHaveBeenCalledOnce()
+    form.remove()
+    submit.mockRestore()
+  })
+})
+
 describe('redirectToProvider', () => {
   it('submits a real form with provider, callback and CSRF token', () => {
     document.cookie = 'csrftoken=tok'
