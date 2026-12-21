@@ -17,6 +17,8 @@ urlpatterns = [
     # OAuth provider callbacks, e.g. /api/accounts/github/login/callback/.
     path("api/accounts/", include("allauth.urls")),
     path("api/users/", include("apps.accounts.urls")),
+    path("api/payments/", include("apps.payments.urls")),
+    # My reservations, cancel and change options: /api/me/reservations/, /api/reservations/<id>/...
     path("api/", include("apps.reservations.urls")),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),

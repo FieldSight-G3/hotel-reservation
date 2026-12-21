@@ -20,6 +20,7 @@ env = environ.Env(
     GITHUB_CLIENT_ID=(str, ""),
     GITHUB_CLIENT_SECRET=(str, ""),
     DJANGO_BEHIND_PROXY=(bool, False),
+    STRIPE_SECRET_KEY=(str, ""),
     ADMIN_EMAIL_DOMAINS=(list, []),
 )
 environ.Env.read_env(BASE_DIR / ".env")
@@ -50,6 +51,7 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.catalog",
     "apps.reservations",
+    "apps.payments",
 ]
 
 # Custom user from the very first migration; other apps must reference it as
@@ -172,6 +174,10 @@ if env("GITHUB_CLIENT_ID") and env("GITHUB_CLIENT_SECRET"):
     SOCIALACCOUNT_PROVIDERS["github"]["APPS"] = [
         {"client_id": env("GITHUB_CLIENT_ID"), "secret": env("GITHUB_CLIENT_SECRET")}
     ]
+
+# Payments. Use a Stripe test-mode key; without one, payment requests return an error.
+STRIPE_SECRET_KEY = env("STRIPE_SECRET_KEY")
+PAYMENT_GATEWAY = "apps.payments.gateway.StripeGateway"
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
