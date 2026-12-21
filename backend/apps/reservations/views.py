@@ -1,7 +1,6 @@
 """The signed-in guest's own reservations, for the My reservations, Cancel and Change pages."""
 
 from datetime import date, datetime
-from decimal import Decimal
 
 from django.db import transaction
 from django.db.models import Q, QuerySet
@@ -12,19 +11,13 @@ from rest_framework.response import Response
 
 from apps.accounts.permissions import IsGuest, IsOwnerOrAdmin
 from apps.accounts.roles import Role, has_role
-from apps.cancellations.policy import CancellationNotAllowed, refund_for_cancellation
+from apps.cancellations.policy import CancellationNotAllowed
+from apps.cancellations.services import cancel_reservation
 from apps.catalog.models import RoomType
-from apps.catalog.pricing import stay_price
-from apps.modifications.policy import (
-    InvalidStay,
-    ModificationNotAllowed,
-    ensure_modifiable,
-    price_difference,
-    validate_stay,
-)
-from apps.reservations.availability import free_rooms
+from apps.modifications.policy import InvalidStay, ModificationNotAllowed, ensure_modifiable
+from apps.modifications.services import ChangeQuote, quote_change, validate_new_stay
 from apps.reservations.models import Reservation
-from apps.reservations.serializers import ReservationSerializer, amount_paid
+from apps.reservations.serializers import ReservationSerializer
 
 
 def current_time() -> datetime:
@@ -51,21 +44,6 @@ class ModificationConflict(APIException):
 
     status_code = 409
     default_code = "modification_not_allowed"
-
-
-def issue_refund(reservation: Reservation, amount: Decimal) -> None:
-    """Refund the guest's payment; does nothing until payments (#7) connects it to Stripe."""
-
-
-def refund_for(reservation: Reservation, user, now: datetime) -> Decimal:
-    """Return the cancel refund; an Admin cancelling a guest's stay refunds what they paid."""
-    paid = amount_paid(reservation)
-    refund = refund_for_cancellation(
-        reservation.status, paid, reservation.check_in, reservation.refund_deadline, now
-    )
-    if has_role(user, Role.ADMIN) and reservation.guest_id != user.pk:
-        return paid
-    return refund
 
 
 class MyReservationsMixin:
@@ -141,16 +119,9 @@ class CancelReservation(OwnOrAdminReservationMixin, generics.GenericAPIView):
                 raise NotFound("We couldn't find that reservation.") from None
             self.check_object_permissions(request, reservation)
             try:
-                refund = refund_for(reservation, request.user, now)
+                refund = cancel_reservation(reservation, request.user, now)
             except CancellationNotAllowed as error:
                 raise CancellationConflict(str(error)) from None
-            if refund > 0:
-                issue_refund(reservation, refund)
-            reservation.status = Reservation.Status.CANCELLED
-            reservation.save(update_fields=["status", "updated_at"])
-            reservation.upgrades.filter(status=Reservation.Status.HELD).update(
-                status=Reservation.Status.CANCELLED
-            )
         body = ReservationSerializer(reservation, context={"now": now}).data
         return Response({**body, "refund": f"{refund:.2f}"})
 
@@ -168,45 +139,15 @@ def requested_stay(params: dict) -> tuple[date, date, int]:
     return check_in, check_out, guests
 
 
-def unavailable_option(room_type: RoomType) -> dict:
-    """Return a room type the guest can't change to, with no price."""
+def change_option(room_type: RoomType, quote: ChangeQuote | None) -> dict:
+    """Return a room type as a change option, priced if the guest can change to it."""
     return {
         "room_type_id": room_type.id,
         "room_type_name": room_type.name,
         "max_guests": room_type.max_guests,
-        "available": False,
-        "new_total": None,
-        "difference": None,
-    }
-
-
-def change_option(
-    reservation: Reservation,
-    room_type: RoomType,
-    check_in: date,
-    check_out: date,
-    guests: int,
-    now: datetime,
-) -> dict:
-    """Return whether the reservation can change to this room type and stay, and what it costs.
-
-    A costlier change is held as a new reservation that can't overlap the current one, so the
-    current stay keeps blocking its own room; otherwise it doesn't block it.
-    """
-    if guests > room_type.max_guests:
-        return unavailable_option(room_type)
-    new_total = stay_price(room_type, check_in, check_out)
-    difference = price_difference(
-        amount_paid(reservation), new_total, reservation.refund_deadline, now
-    )
-    ignoring = None if difference > 0 else reservation
-    if not free_rooms(room_type, check_in, check_out, ignoring=ignoring).exists():
-        return unavailable_option(room_type)
-    return {
-        **unavailable_option(room_type),
-        "available": True,
-        "new_total": f"{new_total:.2f}",
-        "difference": f"{difference:.2f}",
+        "available": quote is not None,
+        "new_total": None if quote is None else f"{quote.new_total:.2f}",
+        "difference": None if quote is None else f"{quote.difference:.2f}",
     }
 
 
@@ -222,14 +163,14 @@ class ModifyOptions(OwnOrAdminReservationMixin, generics.GenericAPIView):
         except ModificationNotAllowed as error:
             raise ModificationConflict(str(error)) from None
         check_in, check_out, guests = requested_stay(request.query_params)
-        today = timezone.localtime(now, timezone.get_default_timezone()).date()
         try:
-            # Capacity is checked per room type below, so it isn't an error here.
-            validate_stay(check_in, check_out, guests, capacity=guests, today=today)
+            validate_new_stay(check_in, check_out, guests, now)
         except InvalidStay as error:
             raise BadRequest(str(error)) from None
         options = [
-            change_option(reservation, room_type, check_in, check_out, guests, now)
+            change_option(
+                room_type, quote_change(reservation, room_type, check_in, check_out, guests, now)
+            )
             for room_type in RoomType.objects.all()
         ]
         return Response(options)

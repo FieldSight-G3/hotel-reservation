@@ -4,6 +4,7 @@ from decimal import Decimal
 import pytest
 from django.utils import timezone
 
+from apps.cancellations import services
 from apps.reservations import views
 from apps.reservations.hotel_time import hotel_today
 from apps.reservations.tests.conftest import make_reservation, make_room
@@ -35,7 +36,7 @@ def signed_in(api_client, guest):
 def refunds(monkeypatch):
     """Record the refunds the endpoint issues instead of calling payments."""
     issued = []
-    monkeypatch.setattr(views, "issue_refund", lambda reservation, amount: issued.append(amount))
+    monkeypatch.setattr(services, "issue_refund", lambda reservation, amount: issued.append(amount))
     return issued
 
 
