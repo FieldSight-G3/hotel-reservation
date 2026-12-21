@@ -11,6 +11,7 @@ class AmenityAdmin(admin.ModelAdmin):
 
     search_fields = ["name"]
 
+
 @admin.register(RoomType)
 class RoomTypeAdmin(admin.ModelAdmin):
     """Admin page for room types."""
@@ -19,6 +20,7 @@ class RoomTypeAdmin(admin.ModelAdmin):
     filter_horizontal = ["amenities"]
     search_fields = ["name"]
 
+
 @admin.register(Room)
 class RoomAdmin(admin.ModelAdmin):
     """Admin page for rooms."""
@@ -26,6 +28,7 @@ class RoomAdmin(admin.ModelAdmin):
     list_display = ["number", "room_type", "floor", "is_active"]
     list_filter = ["room_type", "is_active"]
     search_fields = ["number"]
+
 
 @admin.register(RoomBlock)
 class RoomBlockAdmin(admin.ModelAdmin):

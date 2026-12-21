@@ -10,8 +10,9 @@ match it. The rules behind the amounts are in `docs/decisions.md`.
 - Dates are `YYYY-MM-DD`. Timestamps are ISO 8601 with a time zone.
 - Money is a decimal string with two places, for example `"540.00"`. Never a float.
 - A guest only ever sees their own reservations. Someone else's id returns `404`, not `403`, so ids
-  can't be probed.
-- Errors use one shape:
+  can't be probed. The `/api/me/` endpoints are own-only for every role, Admins included.
+- Signing in is required. An anonymous request gets `401` with the code `not_authenticated`.
+- Errors use one shape, from the shared handler in `docs/api-errors.md`:
 
 ```json
 { "error": { "code": "modification_not_allowed", "message": "This reservation can no longer be changed." } }
@@ -32,8 +33,9 @@ Returned by the list, the detail and the change endpoints.
 | `total_price` | money | What the guest has paid for this stay. |
 | `status` | string | `held`, `confirmed`, `cancelled` or `expired`. |
 | `refund_deadline` | timestamp | The last moment to cancel for a full refund. Stored on the reservation; a change can bring it forward but never later. |
+| `hold_expires_at` | timestamp or null | Set while the stay is `held`; the hold page's countdown reads it. |
 | `can_cancel` | boolean | From `refund_for_cancellation` not raising. Hides the Cancel button. |
-| `refund_if_cancelled` | money | From `refund_for_cancellation` with the stored `refund_deadline`, at request time. Shown before confirming. |
+| `refund_if_cancelled` | money | From `refund_for_cancellation` with the stored `refund_deadline`, at request time. Shown before confirming. `"0.00"` when `can_cancel` is false. |
 | `can_modify` | boolean | From `ensure_modifiable` not raising. Hides the Change button. |
 
 ## `GET /api/me/reservations/?when=upcoming|past` (#22)
@@ -41,13 +43,14 @@ Returned by the list, the detail and the change endpoints.
 The signed-in guest's reservations.
 
 - `upcoming`: check-out is today or later and the status is `held` or `confirmed`. Soonest first.
-- `past`: everything else. Most recent first.
+- `past`: everything else, including cancelled and expired stays. Most recent check-in first.
 
-Returns a list of reservation objects. A missing or unknown `when` returns `400`.
+Returns a list of reservation objects, not paginated. A missing or unknown `when` returns `400`
+with the code `validation_error`. Ties on check-in are ordered by `id`.
 
-## `GET /api/me/reservations/{id}/` (#24)
+## `GET /api/me/reservations/{id}/` (#22, used by #24)
 
-One reservation object.
+One reservation object. Someone else's or a missing id returns `404` with the code `not_found`.
 
 ## `POST /api/reservations/{id}/cancel/` (#23)
 
@@ -55,6 +58,15 @@ No body. Applies `refund_for_cancellation`, issues the Stripe refund, then sets 
 `cancelled`. Cancelling a reservation with a pending upgrade hold also releases that hold.
 
 Returns the reservation object plus `refund` (money).
+
+The guest can cancel their own reservations and an Admin can cancel anyone's. Someone else's or a
+missing id returns `404` with the code `not_found`. The refund goes through `issue_refund` in
+`apps/cancellations/services.py`, which never refunds more than the guest paid through Stripe, so a
+stay with no payment refunds `"0.00"`. If Stripe can't be reached the stay isn't cancelled and the
+answer is `502` with the code `payment_unavailable`; trying again doesn't refund twice.
+
+When an Admin cancels someone else's reservation, `refund` is everything the guest paid, even
+after `refund_deadline`.
 
 | Error | HTTP | When |
 |---|---|---|
@@ -104,15 +116,24 @@ Runs the same checks as modify-options inside a transaction, then:
 { "result": "changed", "reservation": { "...": "reservation object" }, "refund": "90.00" }
 ```
 
+If Stripe is down when the refund is sent, the change still stands and `refund_pending` is
+`true`. The refund keeps its first amount and the `retry_refunds` command sends it later.
+
 - More expensive: holds the new stay as a `held` reservation linked to the original, with the
   `refund_deadline` from `carried_refund_deadline`, and returns what the guest needs to pay.
-  The original doesn't change until the payment succeeds. Returns:
+  The original doesn't change until the payment succeeds. Returns `201` with the upgrade's Payment
+  Intent already started:
 
 ```json
-{ "result": "payment_required", "upgrade": { "id": 31, "amount_due": "60.00", "hold_expires_at": "2027-01-01T15:45:00-06:00" } }
+{ "result": "payment_required", "upgrade": { "id": 31, "amount_due": "60.00", "hold_expires_at": "2027-01-01T15:45:00-06:00", "client_secret": "pi_..._secret_..." } }
 ```
 
-The guest pays the upgrade with `POST /api/payments/intents/` and the upgrade's `id` (from #7). To
+When Stripe confirms the payment, the payments webhook calls `complete_upgrade` in
+`apps/modifications/services.py`, which confirms the upgrade and cancels the original in one
+transaction, or cancels and refunds the upgrade if the original was cancelled first.
+
+The guest pays with the `client_secret`, or gets it again with `POST /api/payments/intents/` and
+the upgrade's `id` (from #7). To
 abandon it, the guest cancels the hold with `POST /api/reservations/{upgrade.id}/cancel/`. A held
 reservation hasn't been paid for, so there is nothing to refund.
 
@@ -123,6 +144,16 @@ reservation hasn't been paid for, so there is nothing to refund.
 | `room_unavailable` | 409 | The room was taken between viewing options and confirming. |
 | `capacity_exceeded` | 400 | The chosen room type can't fit the guest count. |
 | `validation_error` | 400 | Bad dates or guest count, from `validate_stay`, with its message. |
+
+## Scheduled commands
+
+Run these from `backend/` on a schedule (every few minutes is fine):
+
+- `uv run python manage.py retry_refunds` resends refunds left pending by a Stripe outage, for the
+  amount first planned under their key, so a retry never refunds twice.
+- `uv run python manage.py expire_upgrades` expires upgrade holds whose time ran out and cancels
+  their open payments. Change options and the change endpoint also run it first. A payment that
+  lands after the hold expired is refunded by `complete_upgrade`.
 
 ## What we need from other issues
 

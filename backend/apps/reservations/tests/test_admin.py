@@ -10,12 +10,14 @@ from apps.reservations.tests.conftest import make_account, make_block, make_gues
 
 pytestmark = pytest.mark.django_db
 
+
 @pytest.fixture
 def admin():
     user = make_account("manager", is_staff=True, is_superuser=True)
     client = Client()
     client.force_login(user)
     return client
+
 
 def reservation_form(room, check_in, check_out, **fields):
     values = {
@@ -28,13 +30,15 @@ def reservation_form(room, check_in, check_out, **fields):
         "hold_expires_at_0": "",
         "hold_expires_at_1": "",
         "total_price": "300.00",
-        "replaces": ""
+        "replaces": "",
     }
     values.update(fields)
     return values
 
+
 def form_errors(response):
     return response.context["adminform"].form.errors
+
 
 def test_admin_shows_an_error_for_an_overlapping_reservation(admin, room, future):
     make_reservation(room, future, future + timedelta(days=3))
@@ -46,6 +50,7 @@ def test_admin_shows_an_error_for_an_overlapping_reservation(admin, room, future
     }
     assert Reservation.objects.count() == 1
 
+
 def test_admin_shows_an_error_for_a_reservation_inside_a_block(admin, room, future):
     make_block(room, future, future + timedelta(days=3))
     form = reservation_form(room, future + timedelta(days=1), future + timedelta(days=2))
@@ -54,6 +59,7 @@ def test_admin_shows_an_error_for_a_reservation_inside_a_block(admin, room, futu
     assert form_errors(response) == {"room": [f"{room} is blocked for some of these nights."]}
     assert not Reservation.objects.exists()
 
+
 def test_admin_shows_an_error_for_a_reservation_over_capacity(admin, room, future):
     form = reservation_form(room, future, future + timedelta(days=3), num_guests=3)
     response = admin.post("/admin/reservations/reservation/add/", form)
@@ -61,13 +67,14 @@ def test_admin_shows_an_error_for_a_reservation_over_capacity(admin, room, futur
     assert form_errors(response) == {"num_guests": [f"{room} holds at most 2 guests."]}
     assert not Reservation.objects.exists()
 
+
 def test_admin_shows_an_error_for_a_block_over_a_booked_stay(admin, room, future):
     make_reservation(room, future, future + timedelta(days=3), status="confirmed")
     form = {
         "room": room.pk,
         "start_date": (future + timedelta(days=2)).isoformat(),
         "end_date": (future + timedelta(days=5)).isoformat(),
-        "reason": "Repairs"
+        "reason": "Repairs",
     }
     response = admin.post("/admin/catalog/roomblock/add/", form)
     assert response.status_code == 200
@@ -76,11 +83,13 @@ def test_admin_shows_an_error_for_a_block_over_a_booked_stay(admin, room, future
     }
     assert not RoomBlock.objects.exists()
 
+
 def test_admin_still_saves_a_valid_reservation(admin, room, future):
     form = reservation_form(room, future, future + timedelta(days=3), num_guests=2)
     response = admin.post("/admin/reservations/reservation/add/", form)
     assert response.status_code == 302
     assert Reservation.objects.get().refund_deadline == normal_refund_deadline(future)
+
 
 @pytest.mark.parametrize(("deadline_date", "deadline_time"), [("2099-01-01", "12:00:00"), ("", "")])
 def test_admin_cannot_change_or_clear_the_refund_deadline(
@@ -92,8 +101,12 @@ def test_admin_cannot_change_or_clear_the_refund_deadline(
     url = f"/admin/reservations/reservation/{reservation.pk}/change/"
     assert "refund_deadline" not in admin.get(url).context["adminform"].form.fields
     form = reservation_form(
-        room, future, future + timedelta(days=3), guest=reservation.guest.pk,
-        refund_deadline_0=deadline_date, refund_deadline_1=deadline_time
+        room,
+        future,
+        future + timedelta(days=3),
+        guest=reservation.guest.pk,
+        refund_deadline_0=deadline_date,
+        refund_deadline_1=deadline_time,
     )
     response = admin.post(url, form)
     assert response.status_code == 302

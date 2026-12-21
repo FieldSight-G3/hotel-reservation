@@ -20,6 +20,7 @@ class Amenity(models.Model):
         """Return the amenity's name."""
         return self.name
 
+
 class RoomType(models.Model):
     """A category of room with a nightly rate and a maximum number of guests."""
 
@@ -37,7 +38,7 @@ class RoomType(models.Model):
             ),
             models.CheckConstraint(
                 condition=models.Q(nightly_price__gte=0), name="roomtype_rate_nonnegative"
-            )
+            ),
         ]
 
     def __str__(self) -> str:
@@ -48,6 +49,7 @@ class RoomType(models.Model):
         """Reject a guest limit that is lower than a current or future stay's guests."""
         # Imported here because the reservations app imports this one.
         from apps.reservations.availability import current_and_future_reservations
+
         if self.pk is None or self.max_guests is None:
             return
         too_many = current_and_future_reservations().filter(
@@ -55,9 +57,10 @@ class RoomType(models.Model):
         )
         largest = too_many.order_by("-num_guests").first()
         if largest is not None:
-            raise ValidationError({
-                "max_guests": f"{largest.room} has a reservation for {largest.num_guests} guests."
-            })
+            raise ValidationError(
+                {"max_guests": f"{largest.room} has a reservation for {largest.num_guests} guests."}
+            )
+
 
 class Room(models.Model):
     """A bookable room. Its guest capacity is its room type's."""
@@ -77,16 +80,20 @@ class Room(models.Model):
     def clean(self) -> None:
         """Reject a room type that is too small for a current or future stay in this room."""
         from apps.reservations.availability import current_and_future_reservations
+
         if self.pk is None or self.room_type_id is None:
             return
         capacity = self.room_type.max_guests
         too_many = current_and_future_reservations().filter(room=self, num_guests__gt=capacity)
         largest = too_many.order_by("-num_guests").first()
         if largest is not None:
-            raise ValidationError({
-                "room_type": f"{self.room_type} holds at most {capacity} guests, but this room "
-                f"has a reservation for {largest.num_guests}."
-            })
+            raise ValidationError(
+                {
+                    "room_type": f"{self.room_type} holds at most {capacity} guests, but this room "
+                    f"has a reservation for {largest.num_guests}."
+                }
+            )
+
 
 class RoomBlock(models.Model):
     """A period when a room can't be booked, such as for repairs.
@@ -104,7 +111,7 @@ class RoomBlock(models.Model):
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(end_date__gt=models.F("start_date")),
-                name="roomblock_end_after_start"
+                name="roomblock_end_after_start",
             )
         ]
 
@@ -115,6 +122,7 @@ class RoomBlock(models.Model):
     def clean(self) -> None:
         """Reject a block that overlaps a held or confirmed reservation."""
         from apps.reservations.availability import overlapping_reservations
+
         dates_set = self.start_date and self.end_date and self.start_date < self.end_date
         if self.room_id is None or not dates_set:
             return

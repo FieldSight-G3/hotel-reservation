@@ -13,12 +13,15 @@ FULL_REFUND_NOTICE = timedelta(hours=48)
 CANCELLABLE_STATUSES = {"held", "confirmed"}
 NO_REFUND = Decimal("0.00")
 
+
 class CancellationNotAllowed(Exception):
     """Raised when a reservation can no longer be cancelled."""
+
 
 def check_in_moment(check_in: date) -> datetime:
     """Return the check-in date at 15:00 in the hotel's time zone."""
     return datetime.combine(check_in, CHECK_IN_TIME, tzinfo=timezone.get_default_timezone())
+
 
 def normal_refund_deadline(check_in: date) -> datetime:
     """Return the last moment a booking for ``check_in`` can be cancelled for a full refund.
@@ -26,6 +29,7 @@ def normal_refund_deadline(check_in: date) -> datetime:
     The 48 hours are counted in UTC so a daylight saving change doesn't make it 47 or 49.
     """
     return check_in_moment(check_in).astimezone(UTC) - FULL_REFUND_NOTICE
+
 
 def refund_for_cancellation(
     status: str, paid: Decimal, check_in: date, refund_deadline: datetime, now: datetime

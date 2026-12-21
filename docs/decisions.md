@@ -11,6 +11,9 @@ doesn't make the window 47 or 49 hours. Each reservation stores this refund dead
 booked, and the policy goes by the stored deadline (see "Changing a reservation" for why). A
 reservation can't be cancelled once check-in time has passed, or when it's already cancelled or
 expired. An unpaid hold can be cancelled, with nothing to refund.
+When an Admin cancels a guest's reservation, the guest gets back everything they paid, even
+after the deadline, because the hotel caused it. An Admin cancelling their own stay gets the
+normal rule.
 
 **Why:** one clear rule is easy for guests to understand and easy to show before they confirm.
 A 48-hour window is common in hotels and gives the hotel time to resell the room.
