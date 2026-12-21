@@ -66,15 +66,22 @@ erDiagram
         bigint reservation_id FK
         string stripe_payment_intent_id UK
         string idempotency_key UK
-        decimal amount "CHECK >= 0"
-        string status "requires_payment, succeeded, failed"
+        decimal amount "CHECK > 0"
+        string status "requires_payment, failed, succeeded, cancelled"
+        string failure_message
         string receipt_url
+        datetime paid_at "set when succeeded"
     }
     REFUND {
         bigint payment_id FK
         string stripe_refund_id UK
+        string idempotency_key "unique per payment"
         decimal amount "CHECK > 0"
-        string status
+        string status "pending, succeeded, failed"
+    }
+    STRIPE_EVENT {
+        string event_id UK "ignores repeat webhooks"
+        string event_type
     }
 ```
 
@@ -101,6 +108,7 @@ erDiagram
   refund: 48 hours before 15:00 hotel time on check-in. `Reservation.save` sets it, gives an
   upgrade hold its original's, and on any change keeps the earlier of the current deadline and
   the new stay's, so moving a stay later can't extend the refund window.
-- **No double charge.** One PaymentIntent per reservation attempt, created with a
-  Stripe idempotency key stored on `Payment` (unique).
+- **No double charge.** A reservation has at most one payment that isn't cancelled
+  (`payment_one_live_per_reservation`), and its PaymentIntent is created with a Stripe
+  idempotency key stored on `Payment` (unique). See [payments](payments-api.md).
 - **No card data.** Only Stripe IDs, brand and last 4 digits are stored.

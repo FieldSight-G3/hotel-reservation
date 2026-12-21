@@ -10,6 +10,7 @@ dependencies = [
     "djangorestframework>=3.18.3",
     "drf-spectacular>=0.30.0",
     "psycopg[binary]>=3.3.9",
+    "stripe>=17.1.0",
 ]
 
 [dependency-groups]
@@ -39,4 +40,3 @@ ignore = ["D100", "D104", "D105", "D106", "D203", "D213"]
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings"
 python_files = ["test_*.py"]
-addopts = "--reuse-db"
