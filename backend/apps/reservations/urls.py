@@ -7,6 +7,7 @@ from apps.reservations import views
 urlpatterns = [
     path("me/reservations/", views.MyReservationList.as_view(), name="my-reservations"),
     path("me/reservations/<int:pk>/", views.MyReservationDetail.as_view(), name="my-reservation"),
+    path("reservations/<int:pk>/", views.ChangeReservation.as_view(), name="change-reservation"),
     path(
         "reservations/<int:pk>/cancel/",
         views.CancelReservation.as_view(),

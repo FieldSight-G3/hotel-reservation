@@ -14,8 +14,17 @@ from apps.accounts.roles import Role, has_role
 from apps.cancellations.policy import CancellationNotAllowed
 from apps.cancellations.services import cancel_reservation
 from apps.catalog.models import RoomType
+from apps.core.exceptions import ApiError
 from apps.modifications.policy import InvalidStay, ModificationNotAllowed, ensure_modifiable
-from apps.modifications.services import ChangeQuote, quote_change, validate_new_stay
+from apps.modifications.services import (
+    CapacityExceeded,
+    ChangeQuote,
+    RoomUnavailable,
+    UpgradeNotSupported,
+    change_reservation,
+    quote_change,
+    validate_new_stay,
+)
 from apps.reservations.models import Reservation
 from apps.reservations.serializers import ReservationSerializer
 
@@ -105,6 +114,15 @@ class OwnOrAdminReservationMixin:
             return reservations
         return reservations.filter(guest=self.request.user)
 
+    def locked_reservation(self, pk: int) -> Reservation:
+        """Lock and return the reservation if this user may act on it, otherwise a 404."""
+        try:
+            reservation = self.get_queryset().select_for_update(of=("self",)).get(pk=pk)
+        except Reservation.DoesNotExist:
+            raise NotFound("We couldn't find that reservation.") from None
+        self.check_object_permissions(self.request, reservation)
+        return reservation
+
 
 class CancelReservation(OwnOrAdminReservationMixin, generics.GenericAPIView):
     """Cancel a reservation, refund what the policy allows and release its pending upgrade."""
@@ -113,11 +131,7 @@ class CancelReservation(OwnOrAdminReservationMixin, generics.GenericAPIView):
         """Refund, cancel and release the hold in one transaction, with the reservation locked."""
         now = current_time()
         with transaction.atomic():
-            try:
-                reservation = self.get_queryset().select_for_update(of=("self",)).get(pk=pk)
-            except Reservation.DoesNotExist:
-                raise NotFound("We couldn't find that reservation.") from None
-            self.check_object_permissions(request, reservation)
+            reservation = self.locked_reservation(pk)
             try:
                 refund = cancel_reservation(reservation, request.user, now)
             except CancellationNotAllowed as error:
@@ -132,7 +146,7 @@ def requested_stay(params: dict) -> tuple[date, date, int]:
         check_in = date.fromisoformat(params["check_in"])
         check_out = date.fromisoformat(params["check_out"])
         guests = int(params["guests"])
-    except (KeyError, ValueError):
+    except (KeyError, TypeError, ValueError):
         raise BadRequest(
             "Send check_in and check_out as YYYY-MM-DD and guests as a whole number."
         ) from None
@@ -183,3 +197,33 @@ class ModifyOptions(OwnOrAdminReservationMixin, generics.GenericAPIView):
             raise NotFound("We couldn't find that reservation.") from None
         self.check_object_permissions(self.request, reservation)
         return reservation
+
+
+class ChangeReservation(OwnOrAdminReservationMixin, generics.GenericAPIView):
+    """Confirm a change chosen from modify-options. Only same-price or cheaper changes so far."""
+
+    def patch(self, request, pk: int) -> Response:
+        """Check the change again and make it in one transaction, with the reservation locked."""
+        now = current_time()
+        check_in, check_out, guests = requested_stay(request.data)
+        with transaction.atomic():
+            reservation = self.locked_reservation(pk)
+            room_type = RoomType.objects.filter(pk=request.data.get("room_type_id")).first()
+            if room_type is None:
+                raise BadRequest("Choose one of the room types on offer.")
+            try:
+                refund = change_reservation(
+                    reservation, room_type, check_in, check_out, guests, now
+                )
+            except ModificationNotAllowed as error:
+                raise ModificationConflict(str(error)) from None
+            except InvalidStay as error:
+                raise BadRequest(str(error)) from None
+            except CapacityExceeded as error:
+                raise ApiError("capacity_exceeded", str(error)) from None
+            except RoomUnavailable as error:
+                raise ApiError("room_unavailable", str(error), 409) from None
+            except UpgradeNotSupported as error:
+                raise ApiError("upgrade_not_supported", str(error), 409) from None
+        body = ReservationSerializer(reservation, context={"now": now}).data
+        return Response({"result": "changed", "reservation": body, "refund": f"{refund:.2f}"})
