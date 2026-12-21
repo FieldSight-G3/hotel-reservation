@@ -36,7 +36,9 @@ def signed_in(api_client, guest):
 def refunds(monkeypatch):
     """Record the refunds the endpoint issues instead of calling payments."""
     issued = []
-    monkeypatch.setattr(services, "issue_refund", lambda reservation, amount: issued.append(amount))
+    monkeypatch.setattr(
+        services, "issue_refund", lambda reservation, amount, key: issued.append(amount) or amount
+    )
     return issued
 
 

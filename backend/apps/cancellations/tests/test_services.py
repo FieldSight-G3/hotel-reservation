@@ -27,10 +27,12 @@ def test_an_admin_refunds_a_guests_stay_in_full_after_the_deadline(guest, admin_
 
 def test_cancel_reservation_refunds_cancels_and_releases_held_upgrades(guest, monkeypatch):
     issued = []
-    monkeypatch.setattr(services, "issue_refund", lambda reservation, amount: issued.append(amount))
+    monkeypatch.setattr(
+        services, "issue_refund", lambda reservation, amount, key: issued.append(amount) or amount
+    )
     reservation = booked(guest, total_price=Decimal("540.00"))
     upgrade = booked(guest, status="held", hold_expires_at=timezone.now(), replaces=reservation)
-    refund = services.cancel_reservation(reservation, guest, timezone.now())
+    _, refund = services.cancel_reservation(reservation, guest, timezone.now())
     upgrade.refresh_from_db()
     reservation.refresh_from_db()
     assert (refund, issued) == (Decimal("540.00"), [Decimal("540.00")])

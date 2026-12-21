@@ -99,7 +99,7 @@ function keepCurrentRoom() {
         {{ formatMoney(result.upgrade.amount_due) }} to finish the change. Until then, your current
         reservation stays as it is.
       </p>
-      <!-- The Stripe Payment Element for the upgrade goes here once the payment service (#7) lands. -->
+      <!-- No payment form on this branch yet: upgrade.client_secret is ready for Stripe's Payment Element. -->
       <p v-if="keepCurrent.isError.value" role="alert">
         We couldn't release the held room. Please try again.
       </p>

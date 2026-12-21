@@ -60,8 +60,10 @@ No body. Applies `refund_for_cancellation`, issues the Stripe refund, then sets 
 Returns the reservation object plus `refund` (money).
 
 The guest can cancel their own reservations and an Admin can cancel anyone's. Someone else's or a
-missing id returns `404` with the code `not_found`. Until payments (#7) lands, the refund goes
-through `issue_refund` in `apps/reservations/views.py`, which does nothing yet.
+missing id returns `404` with the code `not_found`. The refund goes through `issue_refund` in
+`apps/cancellations/services.py`, which never refunds more than the guest paid through Stripe, so a
+stay with no payment refunds `"0.00"`. If Stripe can't be reached the stay isn't cancelled and the
+answer is `502` with the code `payment_unavailable`; trying again doesn't refund twice.
 
 When an Admin cancels someone else's reservation, `refund` is everything the guest paid, even
 after `refund_deadline`.
@@ -114,15 +116,24 @@ Runs the same checks as modify-options inside a transaction, then:
 { "result": "changed", "reservation": { "...": "reservation object" }, "refund": "90.00" }
 ```
 
+If Stripe is down when the refund is sent, the change still stands and `refund_pending` is
+`true`. The refund keeps its first amount and the `retry_refunds` command sends it later.
+
 - More expensive: holds the new stay as a `held` reservation linked to the original, with the
   `refund_deadline` from `carried_refund_deadline`, and returns what the guest needs to pay.
-  The original doesn't change until the payment succeeds. Returns:
+  The original doesn't change until the payment succeeds. Returns `201` with the upgrade's Payment
+  Intent already started:
 
 ```json
-{ "result": "payment_required", "upgrade": { "id": 31, "amount_due": "60.00", "hold_expires_at": "2027-01-01T15:45:00-06:00" } }
+{ "result": "payment_required", "upgrade": { "id": 31, "amount_due": "60.00", "hold_expires_at": "2027-01-01T15:45:00-06:00", "client_secret": "pi_..._secret_..." } }
 ```
 
-The guest pays the upgrade with `POST /api/payments/intents/` and the upgrade's `id` (from #7). To
+When Stripe confirms the payment, the payments webhook calls `complete_upgrade` in
+`apps/modifications/services.py`, which confirms the upgrade and cancels the original in one
+transaction, or cancels and refunds the upgrade if the original was cancelled first.
+
+The guest pays with the `client_secret`, or gets it again with `POST /api/payments/intents/` and
+the upgrade's `id` (from #7). To
 abandon it, the guest cancels the hold with `POST /api/reservations/{upgrade.id}/cancel/`. A held
 reservation hasn't been paid for, so there is nothing to refund.
 
@@ -133,6 +144,16 @@ reservation hasn't been paid for, so there is nothing to refund.
 | `room_unavailable` | 409 | The room was taken between viewing options and confirming. |
 | `capacity_exceeded` | 400 | The chosen room type can't fit the guest count. |
 | `validation_error` | 400 | Bad dates or guest count, from `validate_stay`, with its message. |
+
+## Scheduled commands
+
+Run these from `backend/` on a schedule (every few minutes is fine):
+
+- `uv run python manage.py retry_refunds` resends refunds left pending by a Stripe outage, for the
+  amount first planned under their key, so a retry never refunds twice.
+- `uv run python manage.py expire_upgrades` expires upgrade holds whose time ran out and cancels
+  their open payments. Change options and the change endpoint also run it first. A payment that
+  lands after the hold expired is refunded by `complete_upgrade`.
 
 ## What we need from other issues
 
