@@ -100,6 +100,7 @@ New Django apps go in `backend/apps/<name>/` and are registered as `apps.<name>`
 | `CORS_ALLOWED_ORIGINS` | backend | Frontend origins (CloudFront URL in production) |
 | `CSRF_TRUSTED_ORIGINS` | backend | Same as above |
 | `STRIPE_SECRET_KEY` | backend | Stripe test-mode secret key |
+| `STRIPE_WEBHOOK_SECRET` | backend | Stripe webhook signing secret; `stripe listen` prints one locally |
 | `VITE_API_BASE_URL` | frontend | API URL in production; empty in development |
 
 Never commit real values. In AWS they come from Secrets Manager or SSM Parameter Store.

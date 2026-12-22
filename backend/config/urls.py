@@ -8,6 +8,8 @@ from django.contrib import admin
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
+from apps.payments.views import StripeWebhookView
+
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/", include("apps.core.urls")),
@@ -22,6 +24,7 @@ urlpatterns = [
     # Booking: /api/availability/ and POST /api/reservations/ (docs/booking-api.md).
     path("api/", include("apps.booking.urls")),
     path("api/payments/", include("apps.payments.urls")),
+    path("api/webhooks/stripe/", StripeWebhookView.as_view(), name="stripe-webhook"),
     # My reservations, cancel and change options: /api/me/reservations/, /api/reservations/<id>/...
     path("api/", include("apps.reservations.urls")),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),

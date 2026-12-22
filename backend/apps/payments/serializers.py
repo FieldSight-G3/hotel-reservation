@@ -15,5 +15,6 @@ class PaymentStartSerializer(serializers.Serializer):
     payment_id = serializers.IntegerField(source="payment.pk")
     amount = serializers.DecimalField(source="payment.amount", max_digits=10, decimal_places=2)
     status = serializers.CharField(source="payment.status")
+    failure_message = serializers.CharField(source="payment.failure_message")
     hold_expires_at = serializers.DateTimeField(source="payment.reservation.hold_expires_at")
     client_secret = serializers.CharField()
