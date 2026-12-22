@@ -22,6 +22,8 @@ urlpatterns = [
     # Booking: /api/availability/ and POST /api/reservations/ (docs/booking-api.md).
     path("api/", include("apps.booking.urls")),
     path("api/payments/", include("apps.payments.urls")),
+    # My reservations, cancel and change options: /api/me/reservations/, /api/reservations/<id>/...
+    path("api/", include("apps.reservations.urls")),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
 ]

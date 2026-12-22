@@ -16,7 +16,10 @@ export function fetchModifyOptions(id, stay) {
   return apiFetch(`/api/reservations/${id}/modify-options/?${params}`)
 }
 
-/** Change a reservation. The reply is `changed`, or `payment_required` with an upgrade hold. */
+/**
+ * Change a reservation. The reply is `changed`, or `payment_required` with an upgrade hold, its
+ * amount due and the Stripe client secret to pay it with.
+ */
 export function modifyReservation(id, change) {
   return apiFetch(`/api/reservations/${id}/`, { method: 'PATCH', body: JSON.stringify(change) })
 }
