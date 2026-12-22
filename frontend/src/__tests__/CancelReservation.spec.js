@@ -14,7 +14,7 @@ const cancellableStay = {
   total_price: '540.00',
   status: 'confirmed',
   can_cancel: true,
-  refund_if_cancelled: '540.00'
+  refund_if_cancelled: '540.00',
 }
 
 function mountCard(reservation, options = {}) {
@@ -55,7 +55,9 @@ describe('Cancel reservation', () => {
     confirmButton.element.focus()
     await confirmButton.trigger('click')
     await flushPromises()
-    expect(wrapper.get('[role="alert"]').text()).toBe('This reservation can no longer be cancelled.')
+    expect(wrapper.get('[role="alert"]').text()).toBe(
+      'This reservation can no longer be cancelled.',
+    )
     expect(document.activeElement).toBe(keepButton.element)
     wrapper.unmount()
   })

@@ -8,7 +8,7 @@ const errorMessages = {
     'You already have a change waiting for payment. To start again, cancel it in My reservations, ' +
     'where it shows as Awaiting payment, or wait for its hold to run out.',
   room_unavailable:
-    'That room was just booked for your dates. Please choose another room or different dates.'
+    'That room was just booked for your dates. Please choose another room or different dates.',
 }
 
 /** Change a reservation, then reload the reservation queries, even if the room was just taken. */
@@ -16,7 +16,7 @@ export function useModifyReservation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id, change }) => modifyReservation(id, change),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ['reservations'] })
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['reservations'] }),
   })
 }
 

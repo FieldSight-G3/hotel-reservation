@@ -9,7 +9,7 @@ const statusLabels = {
   held: 'Awaiting payment',
   confirmed: 'Confirmed',
   cancelled: 'Cancelled',
-  expired: 'Expired'
+  expired: 'Expired',
 }
 
 const props = defineProps({ reservation: { type: Object, required: true } })
@@ -35,14 +35,22 @@ function reportCancelled(result) {
   <article class="reservation-card">
     <header>
       <h2>{{ reservation.room_type_name }}</h2>
-      <span class="status" :class="`status-${reservation.status}`">{{ statusLabels[reservation.status] }}</span>
+      <span class="status" :class="`status-${reservation.status}`">{{
+        statusLabels[reservation.status]
+      }}</span>
     </header>
     <p class="dates">
-      {{ formatDate(reservation.check_in) }} to {{ formatDate(reservation.check_out) }} ({{ plural(nights, 'night') }})
+      {{ formatDate(reservation.check_in) }} to {{ formatDate(reservation.check_out) }} ({{
+        plural(nights, 'night')
+      }})
     </p>
     <p>Room {{ reservation.room_number }}, {{ plural(reservation.num_guests, 'guest') }}</p>
     <p class="total">Total {{ formatMoney(reservation.total_price) }}</p>
-    <RouterLink v-if="reservation.can_modify" class="change" :to="`/account/reservations/${reservation.id}/modify`">
+    <RouterLink
+      v-if="reservation.can_modify"
+      class="change"
+      :to="`/account/reservations/${reservation.id}/modify`"
+    >
       Change reservation
     </RouterLink>
     <button

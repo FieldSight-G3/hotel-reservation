@@ -9,7 +9,7 @@ import { differenceLabel, formatDate, formatMoney, formatTime, plural } from '@/
 const props = defineProps({
   reservation: { type: Object, required: true },
   option: { type: Object, required: true },
-  stay: { type: Object, required: true }
+  stay: { type: Object, required: true },
 })
 const emit = defineEmits(['back'])
 
@@ -23,10 +23,12 @@ const result = computed(() => change.data.value)
 const upgradePending = computed(() => change.error.value?.body?.error?.code === 'upgrade_pending')
 const difference = computed(() => Number(props.option.difference))
 const noRefundInsideWindow = computed(
-  () => Number(props.option.new_total) < Number(props.reservation.total_price) && difference.value === 0
+  () =>
+    Number(props.option.new_total) < Number(props.reservation.total_price) &&
+    difference.value === 0,
 )
 const confirmLabel = computed(() =>
-  difference.value > 0 ? `Continue to pay ${formatMoney(difference.value)}` : 'Confirm change'
+  difference.value > 0 ? `Continue to pay ${formatMoney(difference.value)}` : 'Confirm change',
 )
 
 onMounted(() => heading.value.focus())
@@ -60,7 +62,8 @@ function keepCurrentRoom() {
   <section class="confirm-change" aria-labelledby="confirm-title">
     <h2 id="confirm-title" ref="heading" tabindex="-1">Confirm your change</h2>
     <p>
-      {{ option.room_type_name }}, {{ formatDate(stay.check_in) }} to {{ formatDate(stay.check_out) }},
+      {{ option.room_type_name }}, {{ formatDate(stay.check_in) }} to
+      {{ formatDate(stay.check_out) }},
       {{ plural(stay.guests, 'guest') }}
     </p>
     <template v-if="!result">
@@ -70,12 +73,24 @@ function keepCurrentRoom() {
         It's past your full refund deadline, so the lower price isn't refunded.
       </p>
       <p v-if="change.isError.value" role="alert">{{ modifyErrorMessage(change.error.value) }}</p>
-      <RouterLink v-if="upgradePending" to="/account/reservations">Go to my reservations</RouterLink>
+      <RouterLink v-if="upgradePending" to="/account/reservations"
+        >Go to my reservations</RouterLink
+      >
       <div class="actions">
-        <button ref="backButton" type="button" :disabled="change.isPending.value" @click="emit('back')">
+        <button
+          ref="backButton"
+          type="button"
+          :disabled="change.isPending.value"
+          @click="emit('back')"
+        >
           Back
         </button>
-        <button type="button" class="primary" :disabled="change.isPending.value" @click="confirmChange">
+        <button
+          type="button"
+          class="primary"
+          :disabled="change.isPending.value"
+          @click="confirmChange"
+        >
           {{ confirmLabel }}
         </button>
       </div>

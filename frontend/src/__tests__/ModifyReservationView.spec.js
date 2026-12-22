@@ -12,7 +12,7 @@ const reservation = {
   check_in: '2027-01-05',
   check_out: '2027-01-08',
   num_guests: 2,
-  total_price: '540.00'
+  total_price: '540.00',
 }
 
 function roomOption(id, name, maxGuests, newTotal, difference) {
@@ -22,7 +22,7 @@ function roomOption(id, name, maxGuests, newTotal, difference) {
     max_guests: maxGuests,
     available: newTotal !== null,
     new_total: newTotal,
-    difference
+    difference,
   }
 }
 
@@ -30,10 +30,13 @@ const options = [
   roomOption(1, 'Deluxe King', 2, '540.00', '0.00'),
   roomOption(2, 'Junior Suite', 3, '600.00', '60.00'),
   roomOption(3, 'Standard Queen', 2, '450.00', '-90.00'),
-  roomOption(4, 'Penthouse', 4, null, null)
+  roomOption(4, 'Penthouse', 4, null, null),
 ]
 
-function stubApi(changeResponse = new Response('{}', { status: 200 }), cancelResponse = jsonResponse({})) {
+function stubApi(
+  changeResponse = new Response('{}', { status: 200 }),
+  cancelResponse = jsonResponse({}),
+) {
   const fetchMock = vi.fn((url, init) => {
     if (init?.method === 'PATCH') return Promise.resolve(changeResponse)
     if (init?.method === 'POST') return Promise.resolve(cancelResponse)
@@ -65,7 +68,9 @@ function jsonResponse(body, status = 200) {
 }
 
 async function chooseRoom(wrapper, name) {
-  const button = wrapper.findAll('button').find((candidate) => candidate.text() === `Choose ${name}`)
+  const button = wrapper
+    .findAll('button')
+    .find((candidate) => candidate.text() === `Choose ${name}`)
   await button.trigger('click')
 }
 
@@ -83,8 +88,8 @@ async function mountAt(url, mountOptions = {}) {
     history: createMemoryHistory(),
     routes: [
       { path: '/account/reservations', component: { template: '<p>list</p>' } },
-      { path: '/account/reservations/:id/modify', component: ModifyReservationView }
-    ]
+      { path: '/account/reservations/:id/modify', component: ModifyReservationView },
+    ],
   })
   router.push(url)
   await router.isReady()
@@ -119,7 +124,7 @@ describe('ModifyReservationView', () => {
     const fetchMock = stubApi()
     const { wrapper } = await mountAt('/account/reservations/7/modify')
     expect(optionRequests(fetchMock)).toEqual([
-      '/api/reservations/7/modify-options/?check_in=2027-01-05&check_out=2027-01-08&guests=2'
+      '/api/reservations/7/modify-options/?check_in=2027-01-05&check_out=2027-01-08&guests=2',
     ])
     const text = wrapper.text()
     expect(text).toContain('Current room')
@@ -156,7 +161,7 @@ describe('ModifyReservationView', () => {
   it.each([
     [400, 'validation_error', "Check-in can't be in the past.", "Check-in can't be in the past."],
     [409, 'modification_not_allowed', 'No.', 'This reservation can no longer be changed.'],
-    [500, 'server_error', 'Oops.', "We couldn't check availability. Please try again."]
+    [500, 'server_error', 'Oops.', "We couldn't check availability. Please try again."],
   ])('explains a %i %s from the room options', async (status, code, serverMessage, message) => {
     stubOptionsError(status, { code, message: serverMessage })
     const { wrapper } = await mountAt('/account/reservations/7/modify')
@@ -216,7 +221,7 @@ describe('ModifyReservationView', () => {
     const newStay = { room_type_id: 3, check_in: '2027-01-05', check_out: '2027-01-08', guests: 2 }
     expect(JSON.parse(init.body)).toEqual(newStay)
     expect(wrapper.get('[role="status"]').text()).toBe(
-      'Your reservation has been changed. $90.00 will be refunded to your card.'
+      'Your reservation has been changed. $90.00 will be refunded to your card.',
     )
   })
 
@@ -242,7 +247,7 @@ describe('ModifyReservationView', () => {
     const { wrapper } = await mountAt('/account/reservations/7/modify')
     await chooseRoom(wrapper, 'Standard Queen')
     expect(wrapper.text()).toContain(
-      "It's past your full refund deadline, so the lower price isn't refunded."
+      "It's past your full refund deadline, so the lower price isn't refunded.",
     )
   })
 
@@ -253,9 +258,12 @@ describe('ModifyReservationView', () => {
     await chooseRoom(wrapper, 'Junior Suite')
     await confirm(wrapper)
     expect(wrapper.get('[role="alert"]').text()).toBe(
-      'That room was just booked for your dates. Please choose another room or different dates.'
+      'That room was just booked for your dates. Please choose another room or different dates.',
     )
-    await wrapper.findAll('button').find((button) => button.text() === 'Back').trigger('click')
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text() === 'Back')
+      .trigger('click')
     expect(wrapper.find('.option-list').exists()).toBe(true)
   })
 
@@ -281,7 +289,9 @@ describe('ModifyReservationView', () => {
     await confirm(wrapper)
     await buttonNamed(wrapper, 'Keep my current room').trigger('click')
     await flushPromises()
-    expect(wrapper.get('[role="alert"]').text()).toBe("We couldn't release the held room. Please try again.")
+    expect(wrapper.get('[role="alert"]').text()).toBe(
+      "We couldn't release the held room. Please try again.",
+    )
     expect(wrapper.get('[role="status"]').text()).toContain('held until 3:45 PM')
   })
 
@@ -293,7 +303,7 @@ describe('ModifyReservationView', () => {
     await confirm(wrapper)
     expect(wrapper.get('[role="alert"]').text()).toBe(
       'You already have a change waiting for payment. To start again, cancel it in My ' +
-        'reservations, where it shows as Awaiting payment, or wait for its hold to run out.'
+        'reservations, where it shows as Awaiting payment, or wait for its hold to run out.',
     )
     const link = wrapper.get('.confirm-change a[href="/account/reservations"]')
     expect(link.text()).toBe('Go to my reservations')

@@ -16,7 +16,7 @@ const { data: reservation, isPending, isError } = useMyReservation(reservationId
 const stay = computed(() => ({
   check_in: route.query.check_in ?? reservation.value?.check_in,
   check_out: route.query.check_out ?? reservation.value?.check_out,
-  guests: Number(route.query.guests ?? reservation.value?.num_guests)
+  guests: Number(route.query.guests ?? reservation.value?.num_guests),
 }))
 const options = useModifyOptions(reservationId, stay)
 const problem = computed(() => stayProblem(stay.value))
@@ -102,7 +102,12 @@ function updateStay(field, value) {
         </label>
         <label>
           Guests
-          <input type="number" min="1" :value="stay.guests" @change="updateStay('guests', $event.target.value)" />
+          <input
+            type="number"
+            min="1"
+            :value="stay.guests"
+            @change="updateStay('guests', $event.target.value)"
+          />
         </label>
       </form>
       <p v-if="problem" role="status">{{ problem }}</p>
