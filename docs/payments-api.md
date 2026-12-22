@@ -51,6 +51,7 @@ Admins for any.
   "payment_id": 12,
   "amount": "60.00",
   "status": "requires_payment",
+  "failure_message": "",
   "hold_expires_at": "2027-01-01T21:45:00Z",
   "client_secret": "pi_..._secret_..."
 }
@@ -59,9 +60,12 @@ Admins for any.
 Calling it again returns the same payment, so a double-click or a retry after a declined card can't
 charge twice. Pass `client_secret` to Stripe's payment form. Never log or store it.
 
+After a declined card, `status` is `failed` and `failure_message` says why, in words meant for the
+guest, such as "Your card was declined." Show it with a Retry button while the hold lasts.
+
 | Error | HTTP | When |
 |---|---|---|
-| `validation_error` | 400 | `reservation_id` is missing or isn't a number. |
+| `validation_error` | 400 | `reservation_id` is missing or isn't a number. `fields` says which. |
 | `not_found` | 404 | No such reservation, or it's someone else's. |
 | `hold_expired` | 409 | The reservation isn't held any more. |
 | `already_paid` | 409 | It has been paid for. |
@@ -73,10 +77,33 @@ charge twice. Pass `client_secret` to Stripe's payment form. Never log or store 
 Every test uses an in-memory fake instead of Stripe. Ask for the `payment_gateway` fixture to check
 what was charged (`.charged`) or refunded (`.refunds`), or set `.is_down = True` to test an outage.
 
-## Still to come (#17)
+## `POST /api/webhooks/stripe/` (#17)
 
-Stripe's webhook will mark payments as paid or failed. When one succeeds it needs a function that
-confirms the reservation: for a new booking from #12, and for an upgrade from #25.
+Stripe calls this; the app never does. It needs no sign-in or CSRF token, so it checks every call's
+`Stripe-Signature` against `STRIPE_WEBHOOK_SECRET` and refuses anything else with
+`invalid_signature` (400). Signatures older than 5 minutes are refused too, so an event can't be
+replayed. Without the secret it answers `webhook_not_configured` (503).
+
+| Stripe event | What happens |
+|---|---|
+| `payment_intent.succeeded` | The payment is marked `succeeded`, then the reservation confirmed: a new booking here, an upgrade by Logan's `complete_upgrade`. A booking whose hold was released before the payment arrived is refunded in full instead. |
+| `payment_intent.payment_failed` | The payment is marked `failed` with the reason. The hold stays, so the guest can retry the same payment. A failure never undoes a success. |
+| Anything else | Acknowledged and ignored. |
+
+Each event is recorded in `StripeEvent` once it has been handled, and a repeat is ignored. If
+handling fails, for example because Stripe is down during a refund, the event isn't recorded and
+the answer is an error, so Stripe sends it again later and the retry finishes the job.
+
+**Releasing a hold:** call `cancel_open_payment` first (see the rules above). If a hold is released
+without it, a guest still on the payment page can pay; the webhook then refunds them, but they see
+a charge and a refund instead of a clear "your hold ended" message.
+
+### Trying it locally
+
+1. Install the [Stripe CLI](https://docs.stripe.com/stripe-cli) and run `stripe login`.
+2. Run `stripe listen --forward-to localhost:8000/api/webhooks/stripe/`. It prints a `whsec_...`
+   secret: put it in `backend/.env` as `STRIPE_WEBHOOK_SECRET` and restart Django.
+3. Pay with test card `4242 4242 4242 4242` to succeed, or `4000 0000 0000 0002` to be declined.
 
 ## Design choices
 
@@ -85,4 +112,8 @@ confirms the reservation: for a new booking from #12, and for an upgrade from #2
 - **Refunds have their own table.** One payment can have several partial refunds, each with its own
   Stripe ID and status.
 - **Refunds are saved before Stripe is called.** A pending refund counts as money already returned,
-  so a crash can't lead to refunding twice.
+  so a crash can't lead to refunding twice. A retry must therefore pass the amount first planned
+  under its key, not a fresh `amount_paid`, which no longer counts the pending refund.
+- **The payment is recorded before the reservation is confirmed**, in two steps rather than one
+  transaction, because confirming may need to refund through Stripe. Both steps are safe to repeat,
+  and the event is only recorded once both are done.

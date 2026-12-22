@@ -21,6 +21,7 @@ env = environ.Env(
     GITHUB_CLIENT_SECRET=(str, ""),
     DJANGO_BEHIND_PROXY=(bool, False),
     STRIPE_SECRET_KEY=(str, ""),
+    STRIPE_WEBHOOK_SECRET=(str, ""),
     ADMIN_EMAIL_DOMAINS=(list, []),
 )
 environ.Env.read_env(BASE_DIR / ".env")
@@ -178,6 +179,8 @@ if env("GITHUB_CLIENT_ID") and env("GITHUB_CLIENT_SECRET"):
 
 # Payments. Use a Stripe test-mode key; without one, payment requests return an error.
 STRIPE_SECRET_KEY = env("STRIPE_SECRET_KEY")
+# Checks that webhook calls come from Stripe; without it, /api/webhooks/stripe/ refuses them all.
+STRIPE_WEBHOOK_SECRET = env("STRIPE_WEBHOOK_SECRET")
 PAYMENT_GATEWAY = "apps.payments.gateway.StripeGateway"
 
 REST_FRAMEWORK = {
