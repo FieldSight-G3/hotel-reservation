@@ -8,7 +8,7 @@ suggestion: earlier epics unblock later ones.
 
 - [x] Django 5.2 + DRF project, Postgres via docker-compose, health check, OpenAPI at `/api/docs/`
 - [x] Vue 3 + Vite + Router + Pinia + TanStack Query, API client, Vitest
-- [ ] GitHub Actions: Ruff + pytest (with a Postgres service), ESLint + Prettier + Vitest
+- [x] GitHub Actions: Ruff + pytest (with a Postgres service), ESLint + Prettier + Vitest
 - [ ] Consistent API error format (custom DRF exception handler), mapped to friendly client messages
 - [ ] Pick a component library (Vuetify / PrimeVue / Quasar) and set up the app shell (nav, breadcrumbs, responsive layout)
 
