@@ -21,6 +21,7 @@ from rest_framework import status
 from apps.catalog.models import RoomType
 from apps.catalog.pricing import stay_price
 from apps.core.exceptions import ApiError
+from apps.modifications.services import release_expired_upgrades
 from apps.reservations.availability import free_rooms
 from apps.reservations.models import Reservation
 
@@ -54,6 +55,9 @@ class CapacityExceeded(ApiError):
 def release_expired_holds(now: datetime | None = None) -> int:
     """Mark every hold whose time has run out as ``expired``, freeing its room.
 
+    Upgrade holds go through :func:`release_expired_upgrades`, which also cancels their open
+    payments. That calls Stripe, so call this outside a transaction.
+
     Args:
         now: The current moment. Defaults to now.
 
@@ -61,9 +65,11 @@ def release_expired_holds(now: datetime | None = None) -> int:
         How many holds were released.
 
     """
-    return Reservation.objects.filter(
-        status=Reservation.Status.HELD, hold_expires_at__lte=now or timezone.now()
+    now = now or timezone.now()
+    released = Reservation.objects.filter(
+        status=Reservation.Status.HELD, replaces__isnull=True, hold_expires_at__lte=now
     ).update(status=Reservation.Status.EXPIRED)
+    return released + release_expired_upgrades(now)
 
 
 def create_hold(
