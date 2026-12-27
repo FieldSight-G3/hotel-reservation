@@ -72,6 +72,16 @@ npm run lint
 npm run format
 ```
 
+GitHub Actions runs the same checks on every pull request. To also run the linting and
+formatting on each commit, turn on the pre-commit hooks once, from the repo root:
+
+```bash
+uv tool install pre-commit
+uvx pre-commit install
+```
+
+If a hook reformats a file, the commit stops. Add the file again and commit.
+
 ## Project layout
 
 ```

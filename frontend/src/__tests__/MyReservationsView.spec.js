@@ -13,7 +13,7 @@ const upcomingStay = {
   check_out: '2027-01-08',
   num_guests: 2,
   total_price: '540.00',
-  status: 'confirmed'
+  status: 'confirmed',
 }
 
 function stubApi(reservations) {
@@ -29,7 +29,7 @@ function jsonResponse(body, status = 200) {
 async function mountAt(url, mountOptions = {}) {
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: [{ path: '/account/reservations', component: MyReservationsView }]
+    routes: [{ path: '/account/reservations', component: MyReservationsView }],
   })
   router.push(url)
   await router.isReady()
@@ -74,22 +74,25 @@ describe('MyReservationsView', () => {
 
   it.each([
     ['540.00', '$540.00 will be refunded to your card.'],
-    ['0.00', "There's nothing to refund."]
+    ['0.00', "There's nothing to refund."],
   ])('confirms a cancellation refunding %s and moves focus to it', async (refund, message) => {
     const cancellableStay = { ...upcomingStay, can_cancel: true, refund_if_cancelled: refund }
     let upcoming = [cancellableStay]
-    vi.stubGlobal('fetch', vi.fn((url, init) => {
-      if (init?.method !== 'POST') return Promise.resolve(jsonResponse(upcoming))
-      upcoming = []
-      return Promise.resolve(jsonResponse({ ...cancellableStay, status: 'cancelled', refund }))
-    }))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url, init) => {
+        if (init?.method !== 'POST') return Promise.resolve(jsonResponse(upcoming))
+        upcoming = []
+        return Promise.resolve(jsonResponse({ ...cancellableStay, status: 'cancelled', refund }))
+      }),
+    )
     const wrapper = await mountAt('/account/reservations', { attachTo: document.body })
     await wrapper.get('button.cancel').trigger('click')
     await wrapper.get('[role="dialog"] button.danger').trigger('click')
     await flushPromises()
     const status = wrapper.get('[role="status"]')
     expect(status.text()).toBe(
-      `Your Deluxe King reservation for Jan 5, 2027 to Jan 8, 2027 has been cancelled. ${message}`
+      `Your Deluxe King reservation for Jan 5, 2027 to Jan 8, 2027 has been cancelled. ${message}`,
     )
     expect(document.activeElement).toBe(status.element)
     expect(wrapper.text()).toContain('You have no upcoming reservations.')
@@ -110,6 +113,8 @@ describe('MyReservationsView', () => {
   it('shows a friendly message when the reservations cannot load', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 500 })))
     const wrapper = await mountAt('/account/reservations')
-    expect(wrapper.get('[role="alert"]').text()).toBe("We couldn't load your reservations. Please try again.")
+    expect(wrapper.get('[role="alert"]').text()).toBe(
+      "We couldn't load your reservations. Please try again.",
+    )
   })
 })

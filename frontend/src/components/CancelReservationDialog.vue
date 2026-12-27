@@ -25,7 +25,8 @@ function confirmCancel() {
 
 function switchFocus(event) {
   event.preventDefault()
-  const nextButton = document.activeElement === keepButton.value ? confirmButton.value : keepButton.value
+  const nextButton =
+    document.activeElement === keepButton.value ? confirmButton.value : keepButton.value
   nextButton.focus()
 }
 
@@ -50,9 +51,16 @@ function closeOnEscape() {
         {{ formatDate(reservation.check_out) }}
       </p>
       <p class="refund">Refund: {{ formatMoney(reservation.refund_if_cancelled) }}</p>
-      <p v-if="cancellation.isError.value" role="alert">{{ cancelErrorMessage(cancellation.error.value) }}</p>
+      <p v-if="cancellation.isError.value" role="alert">
+        {{ cancelErrorMessage(cancellation.error.value) }}
+      </p>
       <div class="actions">
-        <button ref="keepButton" type="button" :disabled="cancellation.isPending.value" @click="emit('close')">
+        <button
+          ref="keepButton"
+          type="button"
+          :disabled="cancellation.isPending.value"
+          @click="emit('close')"
+        >
           Keep reservation
         </button>
         <button

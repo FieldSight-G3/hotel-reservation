@@ -12,7 +12,7 @@ export function useCancelReservation() {
     mutationFn: cancelReservation,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['reservations'] })
-    }
+    },
   })
 }
 

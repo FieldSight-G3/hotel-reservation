@@ -4,7 +4,7 @@ import { differenceLabel, formatMoney, plural } from '@/utils/format'
 defineProps({
   option: { type: Object, required: true },
   isCurrent: { type: Boolean, default: false },
-  canChoose: { type: Boolean, default: true }
+  canChoose: { type: Boolean, default: true },
 })
 const emit = defineEmits(['choose'])
 </script>

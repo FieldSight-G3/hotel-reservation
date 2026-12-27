@@ -152,8 +152,9 @@ Run these from `backend/` on a schedule (every few minutes is fine):
 - `uv run python manage.py retry_refunds` resends refunds left pending by a Stripe outage, for the
   amount first planned under their key, so a retry never refunds twice.
 - `uv run python manage.py expire_upgrades` expires upgrade holds whose time ran out and cancels
-  their open payments. Change options and the change endpoint also run it first. A payment that
-  lands after the hold expired is refunded by `complete_upgrade`.
+  their open payments. Change options, the change endpoint, availability searches, new holds and
+  `release_expired_holds` also do this first. A payment that lands after the hold expired is
+  refunded by `complete_upgrade`.
 
 ## What we need from other issues
 

@@ -1,0 +1,2 @@
+# A placeholder Stripe key in a payments test, not a real one.
+cac8b70840cd09fb4b3dba32514bb9cea3df852d:backend/apps/payments/tests/test_gateway.py:stripe-access-token:16

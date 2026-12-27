@@ -19,7 +19,7 @@ export function useModifyOptions(id, stay) {
   return useQuery({
     queryKey: ['reservations', 'modify-options', id, stay],
     queryFn: () => fetchModifyOptions(id.value, stay.value),
-    enabled: computed(() => !stayProblem(stay.value))
+    enabled: computed(() => !stayProblem(stay.value)),
   })
 }
 

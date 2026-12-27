@@ -8,7 +8,7 @@ import { formatDate, formatMoney } from '@/utils/format'
 
 const tabs = [
   { value: 'upcoming', label: 'Upcoming' },
-  { value: 'past', label: 'Past' }
+  { value: 'past', label: 'Past' },
 ]
 
 const route = useRoute()

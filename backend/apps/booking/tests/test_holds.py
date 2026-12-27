@@ -11,6 +11,8 @@ from django.db import connection
 from django.utils import timezone
 
 from apps.booking.holds import HOLD_DURATION, RoomUnavailable, create_hold
+from apps.payments.models import Payment
+from apps.payments.services import create_payment_intent
 from apps.reservations.hotel_time import hotel_today
 from apps.reservations.models import Reservation
 from apps.reservations.tests.conftest import (
@@ -135,6 +137,20 @@ class TestCreateHold:
         assert hold.room == room
         old.refresh_from_db()
         assert old.status == Reservation.Status.EXPIRED
+
+    def test_an_expired_upgrade_is_released_with_its_payment_cancelled(self, guest, queen, stay):
+        original = make_reservation(
+            make_room(), *stay, guest=guest, status=Reservation.Status.CONFIRMED
+        )
+        room = make_room(queen)
+        upgrade = make_reservation(room, *stay, guest=guest, replaces=original)
+        payment = create_payment_intent(upgrade).payment
+        Reservation.objects.filter(pk=upgrade.pk).update(hold_expires_at=timezone.now())
+        assert create_hold(make_guest(), queen, *stay, guests=1).room == room
+        upgrade.refresh_from_db()
+        payment.refresh_from_db()
+        assert upgrade.status == Reservation.Status.EXPIRED
+        assert payment.status == Payment.Status.CANCELLED
 
     def test_no_free_room_raises_room_unavailable(self, guest, queen, stay):
         make_reservation(make_room(queen), *stay)

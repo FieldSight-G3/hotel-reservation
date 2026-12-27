@@ -6,7 +6,7 @@ import { fetchMyReservation, fetchMyReservations } from '@/api/reservations'
 export function useMyReservations(when) {
   return useQuery({
     queryKey: ['reservations', 'mine', when],
-    queryFn: () => fetchMyReservations(when.value)
+    queryFn: () => fetchMyReservations(when.value),
   })
 }
 
@@ -14,6 +14,6 @@ export function useMyReservations(when) {
 export function useMyReservation(id) {
   return useQuery({
     queryKey: ['reservations', 'mine', 'detail', id],
-    queryFn: () => fetchMyReservation(id.value)
+    queryFn: () => fetchMyReservation(id.value),
   })
 }
