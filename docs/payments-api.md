@@ -105,6 +105,26 @@ a charge and a refund instead of a clear "your hold ended" message.
    secret: put it in `backend/.env` as `STRIPE_WEBHOOK_SECRET` and restart Django.
 3. Pay with test card `4242 4242 4242 4242` to succeed, or `4000 0000 0000 0002` to be declined.
 
+## Checkout page (#14)
+
+`frontend/src/components/payments/PaymentForm.vue` takes payment for any held reservation, with
+Stripe's Payment Element (cards and wallets). Card details go straight from the browser to Stripe.
+
+```vue
+<PaymentForm :reservation-id="hold.id" @paid="onPaid" />
+```
+
+- It starts the payment itself, so the page passes only the reservation's ID, never an amount.
+- It handles declines, retries and errors: a declined card shows Stripe's reason, and Pay works
+  again on the same payment. The button is disabled while a payment is confirming.
+- `paid` means Stripe accepted the money. The reservation is confirmed a moment later by the
+  webhook, so reload it until its status is `confirmed`. The hold page does this every 2 seconds
+  (`useHold(id, waitingForConfirmation)` in `composables/useBooking.js`).
+- It's on the hold page for new bookings and in `ConfirmChange.vue` for upgrades.
+- It needs `VITE_STRIPE_PUBLISHABLE_KEY` in `frontend/.env.local`, from the same Stripe account as
+  `STRIPE_SECRET_KEY`. Without it, the form says online payment isn't available.
+- In component tests, stub it (`stubs: { PaymentForm: … }`); its own tests mock Stripe.js.
+
 ## Design choices
 
 - **One live payment per reservation**, enforced by the database

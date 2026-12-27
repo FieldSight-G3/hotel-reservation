@@ -27,7 +27,14 @@ function reservation(overrides = {}) {
 let wrapper
 let queryClient
 
-async function mountHold({ cached } = {}) {
+// Stands in for the payment form, whose own tests cover Stripe.
+const PaymentFormStub = {
+  props: ['reservationId'],
+  emits: ['paid'],
+  template: '<button data-test="stub-pay" :data-id="reservationId" @click="$emit(\'paid\')" />',
+}
+
+async function mountHold({ cached, stubPayment = false } = {}) {
   const pinia = createPinia()
   setActivePinia(pinia)
   const router = createRouter({
@@ -42,7 +49,10 @@ async function mountHold({ cached } = {}) {
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   if (cached) queryClient.setQueryData(['hold', '42'], cached)
   wrapper = mount(BookingHoldView, {
-    global: { plugins: [pinia, router, [VueQueryPlugin, { queryClient }], createVuetify()] },
+    global: {
+      plugins: [pinia, router, [VueQueryPlugin, { queryClient }], createVuetify()],
+      stubs: stubPayment ? { PaymentForm: PaymentFormStub } : {},
+    },
   })
   await flushPromises()
   return { router }
@@ -61,7 +71,25 @@ describe('BookingHoldView', () => {
     expect(wrapper.find('[data-test="hold-active"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="countdown"]').text()).toMatch(/^(10:00|9:5\d)$/)
     expect(wrapper.text()).toContain('$360.00')
-    expect(wrapper.find('[data-test="pay"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-test="payment-form"]').exists()).toBe(true)
+  })
+
+  it('pays for the hold and shows it booked once the webhook confirms it', async () => {
+    const replies = [reservation(), reservation(), reservation({ status: 'confirmed' })]
+    const api = mockApi({ 'GET /api/me/reservations/42/': () => json(200, replies.shift()) })
+    await mountHold({ stubPayment: true })
+    expect(wrapper.get('[data-test="stub-pay"]').attributes('data-id')).toBe('42')
+
+    await wrapper.get('[data-test="stub-pay"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-test="hold-confirming"]').text()).toContain('Payment received')
+    expect(wrapper.find('[data-test="release-hold"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="stub-pay"]').exists()).toBe(false)
+
+    // The page reloads the hold every 2 seconds until the webhook has confirmed it.
+    await vi.waitFor(() => expect(api).toHaveBeenCalledTimes(3), { timeout: 5000 })
+    await flushPromises()
+    expect(wrapper.find('[data-test="hold-confirmed"]').exists()).toBe(true)
   })
 
   it('treats a hold past its expiry as ended, even before the server marks it', async () => {

@@ -1,31 +1,47 @@
 <script setup>
 /**
- * A guest's hold: what's held, how long is left, and what they can do next.
+ * A guest's hold: what's held, how long is left, and paying for it (#14).
  *
- * Payment (#14) plugs in here. Until then the page shows the hold and lets the
- * guest release it.
+ * After payment the booking is confirmed by Stripe's webhook, not by this page, so the page
+ * reloads the hold until it shows as confirmed.
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import FormAlerts from '@/components/FormAlerts.vue'
+import PaymentForm from '@/components/payments/PaymentForm.vue'
 import { draftQuery } from '@/booking/stay'
 import { useHold, useReleaseHold } from '@/composables/useBooking'
 import { toFormErrors } from '@/utils/errors'
 import { countNights, formatDate, formatMoney, formatTime, plural } from '@/utils/format'
 
+/** How long to wait for the webhook before saying the booking will show as confirmed soon. */
+const CONFIRM_WAIT_MS = 30_000
+
 const route = useRoute()
 const router = useRouter()
 
-const hold = useHold(() => route.params.id)
+const paid = ref(false)
+const waitedLong = ref(false)
+const hold = useHold(() => route.params.id, paid)
 const reservation = computed(() => hold.data.value)
 
 const now = ref(Date.now())
 let timer
+let waitTimer
 onMounted(() => {
   timer = setInterval(() => (now.value = Date.now()), 1000)
 })
-onBeforeUnmount(() => clearInterval(timer))
+onBeforeUnmount(() => {
+  clearInterval(timer)
+  clearTimeout(waitTimer)
+})
+
+function onPaid() {
+  paid.value = true
+  waitTimer = setTimeout(() => (waitedLong.value = true), CONFIRM_WAIT_MS)
+  hold.refetch()
+}
 
 const remainingMs = computed(() =>
   reservation.value?.hold_expires_at
@@ -34,6 +50,8 @@ const remainingMs = computed(() =>
 )
 const state = computed(() => {
   const status = reservation.value?.status
+  // Paid but not confirmed yet: the webhook is on its way, even if the hold time just ran out.
+  if (status === 'held' && paid.value) return 'confirming'
   if (status === 'held') return remainingMs.value > 0 ? 'held' : 'expired'
   return status
 })
@@ -105,6 +123,19 @@ function releaseHold() {
           Your hold ended, so the room was released. Check again to see what's still free.
         </v-alert>
         <v-alert
+          v-else-if="state === 'confirming'"
+          type="info"
+          variant="tonal"
+          rounded="0"
+          role="status"
+          data-test="hold-confirming"
+        >
+          <template v-if="waitedLong">
+            Your payment went through. Your booking will show as confirmed shortly.
+          </template>
+          <template v-else>Payment received. Confirming your booking…</template>
+        </v-alert>
+        <v-alert
           v-else-if="state === 'confirmed'"
           type="success"
           variant="tonal"
@@ -142,30 +173,26 @@ function releaseHold() {
             </tbody>
           </v-table>
           <FormAlerts :messages="releaseErrors" />
+          <PaymentForm
+            v-if="state === 'held'"
+            class="mt-4"
+            :reservation-id="reservation.id"
+            @paid="onPaid"
+          />
         </v-card-text>
 
         <v-card-actions class="flex-wrap ga-2 pa-4">
-          <template v-if="state === 'held'">
-            <v-btn
-              variant="text"
-              :loading="release.isPending.value"
-              data-test="release-hold"
-              @click="releaseHold"
-            >
-              Release this hold
-            </v-btn>
-            <v-spacer />
-            <div class="d-flex flex-column align-end">
-              <v-btn color="primary" size="large" disabled data-test="pay">
-                Continue to payment
-              </v-btn>
-              <span class="text-caption text-medium-emphasis mt-1">
-                Online payment isn't available yet.
-              </span>
-            </div>
-          </template>
           <v-btn
-            v-else-if="state !== 'confirmed'"
+            v-if="state === 'held'"
+            variant="text"
+            :loading="release.isPending.value"
+            data-test="release-hold"
+            @click="releaseHold"
+          >
+            Release this hold
+          </v-btn>
+          <v-btn
+            v-else-if="!['confirmed', 'confirming'].includes(state)"
             color="primary"
             data-test="book-again"
             @click="bookAgain"
