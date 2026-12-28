@@ -18,6 +18,8 @@ const stripe = vi.hoisted(() => {
 vi.mock('@stripe/stripe-js', () => ({ loadStripe: vi.fn(async () => stripe) }))
 
 const URL = '/api/payments/intents/'
+// Kept short and plain so the secret scan (Gitleaks) doesn't mistake it for a real one.
+const CLIENT_SECRET = 'pi_fake'
 
 function intent(overrides = {}) {
   return {
@@ -26,7 +28,7 @@ function intent(overrides = {}) {
     status: 'requires_payment',
     failure_message: '',
     hold_expires_at: '2027-01-01T21:45:00Z',
-    client_secret: 'pi_123_secret_456',
+    client_secret: CLIENT_SECRET,
     ...overrides,
   }
 }
@@ -68,7 +70,7 @@ describe('PaymentForm', () => {
     await mountForm()
     expect(JSON.parse(api.mock.calls[0][1].body)).toEqual({ reservation_id: 42 })
     expect(wrapper.get('[data-test="amount"]').text()).toBe('$300.00')
-    expect(stripe.elements).toHaveBeenCalledWith({ clientSecret: 'pi_123_secret_456' })
+    expect(stripe.elements).toHaveBeenCalledWith({ clientSecret: CLIENT_SECRET })
     expect(stripe.element.mount).toHaveBeenCalledOnce()
   })
 
