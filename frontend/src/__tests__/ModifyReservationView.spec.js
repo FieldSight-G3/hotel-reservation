@@ -83,6 +83,14 @@ async function confirm(wrapper) {
   await flushPromises()
 }
 
+// Stands in for the payment form, whose own tests cover Stripe.
+const PaymentFormStub = {
+  props: ['reservationId'],
+  emits: ['paid'],
+  template:
+    '<button class="pay-stub" :data-id="reservationId" @click="$emit(\'paid\')">Pay</button>',
+}
+
 async function mountAt(url, mountOptions = {}) {
   const router = createRouter({
     history: createMemoryHistory(),
@@ -95,7 +103,8 @@ async function mountAt(url, mountOptions = {}) {
   await router.isReady()
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const plugins = [router, [VueQueryPlugin, { queryClient }]]
-  const wrapper = mount(ModifyReservationView, { global: { plugins }, ...mountOptions })
+  const global = { plugins, stubs: { PaymentForm: PaymentFormStub } }
+  const wrapper = mount(ModifyReservationView, { global, ...mountOptions })
   await flushPromises()
   return { wrapper, router }
 }
@@ -235,6 +244,23 @@ describe('ModifyReservationView', () => {
     const status = wrapper.get('[role="status"]').text()
     expect(status).toContain('held until 3:45 PM')
     expect(status).toContain('Pay $60.00 to finish the change')
+  })
+
+  it('pays for the held upgrade and says the change is being confirmed', async () => {
+    const upgrade = { id: 31, amount_due: '60.00', hold_expires_at: '2027-01-01T15:45:00' }
+    stubApi(jsonResponse({ result: 'payment_required', upgrade }))
+    const { wrapper } = await mountAt('/account/reservations/7/modify')
+    await chooseRoom(wrapper, 'Junior Suite')
+    await confirm(wrapper)
+    const pay = wrapper.get('.pay-stub')
+    expect(pay.attributes('data-id')).toBe('31')
+
+    await pay.trigger('click')
+    expect(wrapper.get('[data-test="upgrade-paid"]').text()).toBe(
+      'Payment received. Your change is being confirmed.',
+    )
+    expect(wrapper.find('.pay-stub').exists()).toBe(false)
+    expect(buttonNamed(wrapper, 'Keep my current room')).toBeUndefined()
   })
 
   it('says when a cheaper change is past the refund deadline', async () => {

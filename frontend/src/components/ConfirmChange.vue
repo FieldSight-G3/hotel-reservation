@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
+import PaymentForm from '@/components/payments/PaymentForm.vue'
 import { useCancelReservation } from '@/composables/useCancelReservation'
 import { modifyErrorMessage, useModifyReservation } from '@/composables/useModifyReservation'
 import { differenceLabel, formatDate, formatMoney, formatTime, plural } from '@/utils/format'
@@ -19,6 +20,7 @@ const heading = ref(null)
 const backButton = ref(null)
 const keepButton = ref(null)
 const statusMessage = ref(null)
+const upgradePaid = ref(false)
 const result = computed(() => change.data.value)
 const upgradePending = computed(() => change.error.value?.body?.error?.code === 'upgrade_pending')
 const difference = computed(() => Number(props.option.difference))
@@ -114,18 +116,27 @@ function keepCurrentRoom() {
         {{ formatMoney(result.upgrade.amount_due) }} to finish the change. Until then, your current
         reservation stays as it is.
       </p>
-      <!-- No payment form on this branch yet: upgrade.client_secret is ready for Stripe's Payment Element. -->
-      <p v-if="keepCurrent.isError.value" role="alert">
-        We couldn't release the held room. Please try again.
-      </p>
-      <button
-        ref="keepButton"
-        type="button"
-        :disabled="keepCurrent.isPending.value"
-        @click="keepCurrentRoom"
-      >
-        Keep my current room
-      </button>
+      <template v-if="upgradePaid">
+        <p role="status" data-test="upgrade-paid">
+          Payment received. Your change is being confirmed.
+        </p>
+        <RouterLink to="/account/reservations">Back to my reservations</RouterLink>
+      </template>
+      <template v-else>
+        <!-- Starting the payment again for the upgrade returns the payment the change created. -->
+        <PaymentForm :reservation-id="result.upgrade.id" @paid="upgradePaid = true" />
+        <p v-if="keepCurrent.isError.value" role="alert">
+          We couldn't release the held room. Please try again.
+        </p>
+        <button
+          ref="keepButton"
+          type="button"
+          :disabled="keepCurrent.isPending.value"
+          @click="keepCurrentRoom"
+        >
+          Keep my current room
+        </button>
+      </template>
     </template>
   </section>
 </template>

@@ -45,14 +45,23 @@ export function useCreateHold() {
   })
 }
 
+/** How often a paid hold reloads while Stripe's webhook confirms it. */
+export const CONFIRMING_REFRESH_MS = 2_000
+
 /**
  * One hold, by id.
  * @param {import('vue').MaybeRefOrGetter<string>} id The reservation id.
+ * @param {import('vue').MaybeRefOrGetter<boolean>} [waitForConfirmation] When true, reloads every
+ *   2 seconds until the hold is confirmed, because the webhook confirms it after payment.
  */
-export function useHold(id) {
+export function useHold(id, waitForConfirmation = false) {
   return useQuery({
     queryKey: computed(() => ['hold', String(toValue(id))]),
     queryFn: () => fetchHold(toValue(id)),
+    refetchInterval: (query) =>
+      toValue(waitForConfirmation) && query.state.data?.status === 'held'
+        ? CONFIRMING_REFRESH_MS
+        : false,
   })
 }
 
