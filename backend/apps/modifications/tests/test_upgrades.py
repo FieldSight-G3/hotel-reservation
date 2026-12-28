@@ -11,7 +11,7 @@ from apps.modifications import services
 from apps.modifications.policy import ModificationNotAllowed
 from apps.payments.exceptions import GatewayError
 from apps.payments.models import Payment, Refund
-from apps.payments.tests.conftest import pay
+from apps.payments.tests.conftest import pay, upgrade
 from apps.reservations.availability import free_rooms
 from apps.reservations.hotel_time import hotel_today
 from apps.reservations.models import Reservation
@@ -225,6 +225,22 @@ def test_a_cancel_whose_refund_failed_is_not_finished(guest):
     services.retry_pending_refunds()
     original.refresh_from_db()
     assert original.status == "confirmed"
+
+
+def test_a_cancel_is_not_finished_when_half_of_a_split_refund_failed(guest):
+    original = paid_stay(guest)
+    stay, difference = upgrade(original, "450.00")
+    for payment, status in [(difference, "succeeded"), (original.payments.get(), "failed")]:
+        Refund.objects.create(
+            payment=payment,
+            amount=payment.amount,
+            idempotency_key=cancel_key(stay),
+            stripe_refund_id=f"re_{status}",
+            status=status,
+        )
+    services.retry_pending_refunds()
+    stay.refresh_from_db()
+    assert stay.status == "confirmed"
 
 
 @pytest.mark.parametrize("paid", [False, True])

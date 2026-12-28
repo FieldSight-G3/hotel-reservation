@@ -166,14 +166,16 @@ def finish_refunded_cancels() -> None:
     """Cancel the stays that are still confirmed although their cancel's refund has been sent.
 
     This happens when the refund was sent by a retry, or the cancel was cut off after sending it.
-    One that can't be finished is left for the next run.
+    A refund can be split over two payments, so every part must have gone through. One that can't
+    be finished is left for the next run.
     """
     refunds = Refund.objects.filter(idempotency_key=OuterRef("cancel_key"))
-    unsent = refunds.filter(status=Refund.Status.PENDING, stripe_refund_id="")
+    unsent = Q(status=Refund.Status.PENDING, stripe_refund_id="")
+    unfinished = refunds.filter(unsent | Q(status=Refund.Status.FAILED))
     refunded = (
         Reservation.objects.filter(status=Reservation.Status.CONFIRMED)
         .annotate(cancel_key=Concat(Value("cancel-"), Cast("pk", CharField())))
-        .filter(Exists(refunds.exclude(status=Refund.Status.FAILED)), ~Exists(unsent))
+        .filter(Exists(refunds), ~Exists(unfinished))
     )
     for reservation in refunded:
         try:
