@@ -1,7 +1,8 @@
 """Sample data for demos and local development (issue #4, deliverable DEL-9).
 
-Loads 3 room types, 20 rooms, 10 guest accounts and 30 reservations: past stays, a stay under
-way, upcoming stays, cancellations, expired holds and one active hold. Run it with::
+Loads 3 room types, 20 rooms, 10 guest accounts and 34 reservations: past stays, a stay under
+way, upcoming stays, cancellations, expired holds, one active hold and two modified stays (each
+an original and its upgrade). Run it with::
 
     uv run python manage.py seed_demo_data --password <a password for the demo accounts>
 
@@ -10,8 +11,7 @@ future. Every reservation obeys the database rules (no overlapping stays in a ro
 within capacity, no stay inside a room block), so the seed also exercises them.
 
 Running it again changes nothing. ``--reset`` replaces the demo reservations with fresh ones
-dated from today. Payments come with the payments app (#7, #21), and modified reservations with
-#27: each adds its own section here.
+dated from today. Payments come with the payments app (#7, #21), which adds its own section here.
 """
 
 from dataclasses import dataclass
@@ -122,6 +122,14 @@ STAYS = [
     Stay(8, "203", 8, 2, 2, EXPIRED),
     Stay(9, "205", 9, 3, 2, EXPIRED),
     Stay(10, "401", 20, 3, 2, HELD),
+]
+
+#: Modified stays, as (original, upgrade) pairs. The upgrade replaces the original once it's paid.
+MODIFIED = [
+    # A paid upgrade to a dearer room and a longer stay.
+    (Stay(8, "101", 50, 2, 2, CANCELLED), Stay(8, "204", 50, 3, 2, CONFIRMED)),
+    # An upgrade still waiting for payment, so the original stands.
+    (Stay(9, "102", 55, 2, 2, CONFIRMED), Stay(9, "402", 56, 3, 3, HELD)),
 ]
 
 #: A room out of service for a few days, on dates with no stay in that room.
@@ -243,24 +251,33 @@ def _account(email, first_name, last_name, role, password, report):
 
 
 def _seed_reservations(guests, rooms, report: SeedReport) -> None:
-    today = hotel_today()
-    now = timezone.now()
     for stay in STAYS:
-        room = rooms[stay.room]
-        check_in = today + timedelta(days=stay.starts_in)
-        check_out = check_in + timedelta(days=stay.nights)
-        expires = {HELD: now + timedelta(minutes=15), EXPIRED: now - timedelta(hours=1)}
-        Reservation.objects.create(
-            guest=guests[stay.guest],
-            room=room,
-            check_in=check_in,
-            check_out=check_out,
-            num_guests=stay.guests,
-            status=stay.status,
-            hold_expires_at=expires.get(stay.status),
-            total_price=stay_price(room.room_type, check_in, check_out),
-        )
-        report.reservations += 1
+        _create_stay(stay, guests, rooms, report)
+    for original, upgrade in MODIFIED:
+        replaced = _create_stay(original, guests, rooms, report)
+        _create_stay(upgrade, guests, rooms, report, replaces=replaced)
+
+
+def _create_stay(stay: Stay, guests, rooms, report: SeedReport, replaces=None) -> Reservation:
+    room = rooms[stay.room]
+    check_in = hotel_today() + timedelta(days=stay.starts_in)
+    check_out = check_in + timedelta(days=stay.nights)
+    now = timezone.now()
+    expires = {HELD: now + timedelta(minutes=15), EXPIRED: now - timedelta(hours=1)}
+    # An upgrade starts as a hold, and keeps its expiry time after it's paid.
+    hold_expires_at = expires[HELD] if replaces else expires.get(stay.status)
+    report.reservations += 1
+    return Reservation.objects.create(
+        guest=guests[stay.guest],
+        room=room,
+        check_in=check_in,
+        check_out=check_out,
+        num_guests=stay.guests,
+        status=stay.status,
+        hold_expires_at=hold_expires_at,
+        total_price=stay_price(room.room_type, check_in, check_out),
+        replaces=replaces,
+    )
 
 
 def _seed_block(rooms) -> None:

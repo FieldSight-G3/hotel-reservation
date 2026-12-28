@@ -53,8 +53,8 @@ uv run python manage.py seed_demo_data --password <pick a password>
 
 This loads 3 room types, 20 rooms, 10 guests (`guest01@willow.example` to
 `guest10@willow.example`), a manager (`manager@willow.example`), an admin
-(`admin@willow.example`) and 30 reservations: past, under way, upcoming, cancelled
-and on hold. They all sign in with the password you give, which can also come
+(`admin@willow.example`) and 34 reservations: past, under way, upcoming, cancelled,
+on hold and modified. They all sign in with the password you give, which can also come
 from a `DEMO_PASSWORD` environment variable. Reservation dates count from today.
 Running it again changes nothing; add `--reset` to redate the reservations from
 today. Details are in `backend/apps/core/demo_data.py`.
