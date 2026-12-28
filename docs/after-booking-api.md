@@ -36,7 +36,7 @@ Returned by the list, the detail and the change endpoints.
 | `hold_expires_at` | timestamp or null | Set while the stay is `held`; the hold page's countdown reads it. |
 | `can_cancel` | boolean | From `ensure_cancellable` not raising. Hides the Cancel button. |
 | `refund_if_cancelled` | money | From `refund_for_cancellation` with the stored `refund_deadline`, at request time. Counts what was really paid, less refunds, including the payment for a stay this one replaced. Shown before confirming. `"0.00"` when nothing was paid, for a hold, or when `can_cancel` is false. |
-| `can_modify` | boolean | From `ensure_modifiable` not raising. Hides the Change button. |
+| `can_modify` | boolean | From `ensure_can_change` not raising, so it is false once a cancel has started refunding. Hides the Change button. |
 
 ## `GET /api/me/reservations/?when=upcoming|past` (#22)
 
@@ -63,7 +63,8 @@ The guest can cancel their own reservations and an Admin can cancel anyone's. So
 missing id returns `404` with the code `not_found`. The refund goes through `issue_refund` in
 `apps/cancellations/services.py`, which never refunds more than the guest paid through Stripe, so a
 stay with no payment refunds `"0.00"`. If Stripe can't be reached the stay isn't cancelled and the
-answer is `502` with the code `payment_unavailable`; trying again doesn't refund twice.
+answer is `502` with the code `payment_unavailable`; trying again doesn't refund twice. Until the
+cancel is finished, by the guest or by `retry_refunds`, the stay can't be changed.
 
 When an Admin cancels someone else's reservation, `refund` is everything the guest paid, even
 after `refund_deadline`.
@@ -95,7 +96,7 @@ Options are per room type, not per room. An option comes back with `available: f
 
 | Error | HTTP | When |
 |---|---|---|
-| `modification_not_allowed` | 409 | From `ensure_modifiable`. |
+| `modification_not_allowed` | 409 | From `ensure_can_change`: not confirmed, already started, or a cancel has started refunding. |
 | `validation_error` | 400 | Bad dates or guest count, from `validate_stay`, with its message. |
 
 ## `PATCH /api/reservations/{id}/` (#25)
@@ -130,7 +131,8 @@ If Stripe is down when the refund is sent, the change still stands and `refund_p
 
 When Stripe confirms the payment, the payments webhook calls `complete_upgrade` in
 `apps/modifications/services.py`, which confirms the upgrade and cancels the original in one
-transaction, or cancels and refunds the upgrade if the original was cancelled first.
+transaction, or cancels and refunds the upgrade if the original was cancelled first or its cancel
+has started refunding.
 
 The guest pays with the `client_secret`, or gets it again with `POST /api/payments/intents/` and
 the upgrade's `id` (from #7). To
@@ -139,7 +141,7 @@ reservation hasn't been paid for, so there is nothing to refund.
 
 | Error | HTTP | When |
 |---|---|---|
-| `modification_not_allowed` | 409 | From `ensure_modifiable`. |
+| `modification_not_allowed` | 409 | From `ensure_can_change`: not confirmed, already started, or a cancel has started refunding. |
 | `upgrade_pending` | 409 | The reservation already has a pending upgrade. |
 | `room_unavailable` | 409 | The room was taken between viewing options and confirming. |
 | `capacity_exceeded` | 400 | The chosen room type can't fit the guest count. |
@@ -150,7 +152,9 @@ reservation hasn't been paid for, so there is nothing to refund.
 Run these from `backend/` on a schedule (every few minutes is fine):
 
 - `uv run python manage.py retry_refunds` resends refunds left pending by a Stripe outage, for the
-  amount first planned under their key, so a retry never refunds twice.
+  amount first planned under their key, so a retry never refunds twice. It then
+  cancels every stay that is still confirmed although its cancel's refund has been sent, even
+  after check-in time, and releases its pending upgrade.
 - `uv run python manage.py expire_upgrades` expires upgrade holds whose time ran out and cancels
   their open payments. Change options, the change endpoint, availability searches, new holds and
   `release_expired_holds` also do this first. A payment that lands after the hold expired is

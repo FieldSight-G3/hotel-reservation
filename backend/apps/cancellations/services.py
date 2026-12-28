@@ -4,19 +4,23 @@ Payments commits its own record before it calls Stripe, so its calls run outside
 transactions. Each step locks the reservations it changes again before changing them.
 """
 
+import logging
 from collections.abc import Iterable
 from datetime import datetime
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Q, Sum
+from django.db.models import CharField, Exists, OuterRef, Q, Sum, Value
+from django.db.models.functions import Cast, Concat
 
 from apps.accounts.roles import Role, has_role
 from apps.cancellations.policy import CancellationNotAllowed, refund_for_cancellation
 from apps.payments import services as payments
+from apps.payments.exceptions import PaymentError
 from apps.payments.models import Payment, Refund
 from apps.reservations.models import Reservation
 
+logger = logging.getLogger(__name__)
 ZERO = Decimal("0.00")
 
 
@@ -109,15 +113,21 @@ def paid_by_reservation(reservations: Iterable[Reservation]) -> dict[int, Decima
     return paid
 
 
+def started_cancels(reservations: Iterable[Reservation]) -> dict[int, Decimal]:
+    """Return the refund already planned for each reservation whose cancel has started."""
+    keys = {cancel_key(reservation): reservation.pk for reservation in reservations}
+    started = Refund.objects.filter(idempotency_key__in=keys).exclude(status=Refund.Status.FAILED)
+    totals = started.values_list("idempotency_key").annotate(total=Sum("amount"))
+    return {keys[key]: total for key, total in totals}
+
+
 def refunds_if_cancelled(reservations: list[Reservation], now: datetime) -> dict[int, Decimal]:
     """Return what the guest would get back by cancelling each reservation now.
 
     A cancel that failed at Stripe is finished for its first amount, so that amount is shown.
     """
     paid = paid_by_reservation(reservations)
-    keys = [cancel_key(reservation) for reservation in reservations]
-    started = Refund.objects.filter(idempotency_key__in=keys).exclude(status=Refund.Status.FAILED)
-    planned = dict(started.values_list("idempotency_key").annotate(total=Sum("amount")))
+    planned = started_cancels(reservations)
     refunds = {}
     for reservation in reservations:
         try:
@@ -131,8 +141,45 @@ def refunds_if_cancelled(reservations: list[Reservation], now: datetime) -> dict
         except CancellationNotAllowed:
             refunds[reservation.pk] = ZERO
         else:
-            refunds[reservation.pk] = planned.get(cancel_key(reservation), refund)
+            refunds[reservation.pk] = planned.get(reservation.pk, refund)
     return refunds
+
+
+def finish_cancel(reservation: Reservation) -> Reservation:
+    """Release held upgrades and cancel a stay whose refund has been sent, returning it fresh.
+
+    The policy isn't checked again because the money is already back, so it works after check-in
+    time and is safe to repeat. An upgrade that was just paid for is left for ``complete_upgrade``,
+    which refunds it because this cancel has started. Call it outside a transaction.
+    """
+    for upgrade in reservation.upgrades.filter(status=Reservation.Status.HELD):
+        release_hold(upgrade)
+    with transaction.atomic():
+        current = lock_reservation(reservation)
+        if current.status == Reservation.Status.CONFIRMED:
+            current.status = Reservation.Status.CANCELLED
+            current.save(update_fields=["status", "updated_at"])
+    return current
+
+
+def finish_refunded_cancels() -> None:
+    """Cancel the stays that are still confirmed although their cancel's refund has been sent.
+
+    This happens when the refund was sent by a retry, or the cancel was cut off after sending it.
+    One that can't be finished is left for the next run.
+    """
+    refunds = Refund.objects.filter(idempotency_key=OuterRef("cancel_key"))
+    unsent = refunds.filter(status=Refund.Status.PENDING, stripe_refund_id="")
+    refunded = (
+        Reservation.objects.filter(status=Reservation.Status.CONFIRMED)
+        .annotate(cancel_key=Concat(Value("cancel-"), Cast("pk", CharField())))
+        .filter(Exists(refunds.exclude(status=Refund.Status.FAILED)), ~Exists(unsent))
+    )
+    for reservation in refunded:
+        try:
+            finish_cancel(reservation)
+        except PaymentError as error:
+            logger.warning("Reservation %s isn't cancelled yet: %s", reservation.pk, error)
 
 
 def cancel_reservation(
@@ -160,9 +207,11 @@ def cancel_reservation(
     key = cancel_key(current)
     planned = planned_refund(key) > 0
     refunded = issue_refund(current, refund, key) if refund > 0 or planned else ZERO
+    if refunded > 0:
+        return finish_cancel(current), refunded
     with transaction.atomic():
         current = lock_reservation(current)
         refund_for(current, user, now)
         current.status = Reservation.Status.CANCELLED
         current.save(update_fields=["status", "updated_at"])
-    return current, refunded
+    return current, ZERO

@@ -4,14 +4,16 @@ from rest_framework import serializers
 
 from apps.cancellations.policy import CancellationNotAllowed, ensure_cancellable
 from apps.cancellations.services import refunds_if_cancelled
-from apps.modifications.policy import ModificationNotAllowed, ensure_modifiable
+from apps.modifications.policy import ModificationNotAllowed
+from apps.modifications.services import ensure_can_change
 from apps.reservations.models import Reservation
 
 
 class ReservationSerializer(serializers.ModelSerializer):
     """A reservation with what the guest may still do with it, as of ``context["now"]``.
 
-    A list passes ``context["refunds"]`` so the refunds aren't looked up for each reservation.
+    A list passes ``context["refunds"]`` and ``context["started_cancels"]`` so they aren't looked
+    up for each reservation.
     """
 
     room_type_id = serializers.IntegerField(source="room.room_type_id", read_only=True)
@@ -57,9 +59,9 @@ class ReservationSerializer(serializers.ModelSerializer):
         return f"{refunds[reservation.pk]:.2f}"
 
     def get_can_modify(self, reservation: Reservation) -> bool:
-        """Tell whether the modification policy still allows changes."""
+        """Tell whether the guest can still change the stay."""
         try:
-            ensure_modifiable(reservation.status, reservation.check_in, self.context["now"])
+            ensure_can_change(reservation, self.context["now"], self.context.get("started_cancels"))
         except ModificationNotAllowed:
             return False
         return True

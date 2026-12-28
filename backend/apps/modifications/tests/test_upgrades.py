@@ -6,11 +6,13 @@ from django.core.management import call_command
 from django.utils import timezone
 
 from apps.cancellations.policy import CancellationNotAllowed
-from apps.cancellations.services import cancel_reservation
+from apps.cancellations.services import cancel_key, cancel_reservation
 from apps.modifications import services
+from apps.modifications.policy import ModificationNotAllowed
 from apps.payments.exceptions import GatewayError
 from apps.payments.models import Payment, Refund
 from apps.payments.tests.conftest import pay
+from apps.reservations.availability import free_rooms
 from apps.reservations.hotel_time import hotel_today
 from apps.reservations.models import Reservation
 from apps.reservations.tests.conftest import make_reservation, make_room, make_room_type
@@ -143,6 +145,8 @@ def test_pending_change_refunds_are_sent_again(guest, payment_gateway):
     assert Refund.objects.get().status == "succeeded"
     assert [amount for _, amount in payment_gateway.refunds] == [Decimal("150.00")]
     assert services.retry_pending_refunds() == 0
+    original.refresh_from_db()
+    assert original.status == "confirmed"
 
 
 def test_expired_upgrades_are_released_with_their_payments(guest):
@@ -157,3 +161,129 @@ def test_expired_upgrades_are_released_with_their_payments(guest):
     upgrade.refresh_from_db()
     assert upgrade.status == "expired"
     assert upgrade.payments.get().status == Payment.Status.CANCELLED
+
+
+def fail_to_cancel(reservation, payment_gateway):
+    """Cancel while Stripe is down, leaving the stay confirmed with its refund pending."""
+    payment_gateway.is_down = True
+    with pytest.raises(GatewayError):
+        cancel_reservation(reservation, reservation.guest, timezone.now())
+    payment_gateway.is_down = False
+
+
+def hold_beside(original):
+    """Hold an upgrade with an open payment, as one racing with the cancel would be."""
+    suite = make_room_type(nightly_price=Decimal("200.00"))
+    stay = (original.check_in, original.check_out)
+    upgrade = make_reservation(
+        make_room(suite), *stay, guest=original.guest, total_price="600.00", replaces=original
+    )
+    services.start_payment(upgrade)
+    return upgrade
+
+
+def test_retrying_a_failed_cancel_refunds_it_cancels_it_and_frees_the_room(guest, payment_gateway):
+    original = paid_stay(guest)
+    fail_to_cancel(original, payment_gateway)
+    # The stay has started by the time Stripe is back.
+    check_in = hotel_today() - timedelta(days=1)
+    Reservation.objects.filter(pk=original.pk).update(check_in=check_in)
+    stay = (original.room.room_type, check_in, original.check_out)
+    assert not free_rooms(*stay).exists()
+    assert services.retry_pending_refunds() == 1
+    original.refresh_from_db()
+    assert original.status == "cancelled"
+    assert free_rooms(*stay).get() == original.room
+    assert [amount for _, amount in payment_gateway.refunds] == [Decimal("300.00")]
+    assert services.retry_pending_refunds() == 0
+
+
+def test_a_cancel_cut_off_after_its_refund_was_sent_is_finished(guest, payment_gateway):
+    original = paid_stay(guest)
+    Refund.objects.create(
+        payment=original.payments.get(),
+        amount=Decimal("300.00"),
+        idempotency_key=cancel_key(original),
+        stripe_refund_id="re_sent",
+        status=Refund.Status.SUCCEEDED,
+    )
+    assert services.retry_pending_refunds() == 0
+    original.refresh_from_db()
+    assert original.status == "cancelled"
+    assert not payment_gateway.refunds
+
+
+def test_a_cancel_whose_refund_failed_is_not_finished(guest):
+    original = paid_stay(guest)
+    Refund.objects.create(
+        payment=original.payments.get(),
+        amount=Decimal("300.00"),
+        idempotency_key=cancel_key(original),
+        stripe_refund_id="re_failed",
+        status=Refund.Status.FAILED,
+    )
+    services.retry_pending_refunds()
+    original.refresh_from_db()
+    assert original.status == "confirmed"
+
+
+@pytest.mark.parametrize("paid", [False, True])
+def test_retrying_a_cancel_ends_its_held_upgrade_too(guest, payment_gateway, paid):
+    original = paid_stay(guest)
+    upgrade = hold_beside(original)
+    Refund.objects.create(
+        payment=original.payments.get(),
+        amount=Decimal("300.00"),
+        idempotency_key=cancel_key(original),
+    )
+    if paid:
+        upgrade.payments.update(status=Payment.Status.SUCCEEDED, paid_at=timezone.now())
+    assert services.retry_pending_refunds() == 1
+    if paid:
+        assert services.complete_upgrade(upgrade) is False
+    original.refresh_from_db()
+    upgrade.refresh_from_db()
+    assert (original.status, upgrade.status) == ("cancelled", "cancelled")
+    assert Refund.objects.filter(idempotency_key=f"upgrade-{upgrade.pk}").exists() is paid
+
+
+def test_one_failing_cancel_does_not_stop_the_others(guest, payment_gateway, monkeypatch):
+    stays = [paid_stay(guest), paid_stay(guest)]
+    for stay in stays:
+        fail_to_cancel(stay, payment_gateway)
+    refund = services.payments.refund_reservation
+
+    def fail_for_the_first(reservation, amount, key):
+        if key == cancel_key(stays[0]):
+            raise GatewayError("Stripe refused it.")
+        return refund(reservation, amount, key)
+
+    monkeypatch.setattr(services.payments, "refund_reservation", fail_for_the_first)
+    assert services.retry_pending_refunds() == 1
+    for stay in stays:
+        stay.refresh_from_db()
+    assert [stay.status for stay in stays] == ["confirmed", "cancelled"]
+
+
+def test_a_cancel_the_retry_finishes_first_still_succeeds(guest, monkeypatch):
+    original = paid_stay(guest)
+    refund = services.payments.refund_reservation
+
+    def refund_then_retry(reservation, amount, key):
+        sent = refund(reservation, amount, key)
+        monkeypatch.setattr(services.payments, "refund_reservation", refund)
+        services.retry_pending_refunds()
+        return sent
+
+    monkeypatch.setattr(services.payments, "refund_reservation", refund_then_retry)
+    cancelled, amount = cancel_reservation(original, guest, timezone.now())
+    assert (cancelled.status, amount) == ("cancelled", Decimal("300.00"))
+
+
+def test_a_change_is_refused_if_a_cancel_starts_after_the_stay_was_loaded(guest, payment_gateway):
+    original = paid_stay(guest)
+    loaded = Reservation.objects.get(pk=original.pk)
+    fail_to_cancel(original, payment_gateway)
+    stay = (original.check_in, original.check_out)
+    with pytest.raises(ModificationNotAllowed):
+        services.change_reservation(loaded, original.room.room_type, *stay, 1, timezone.now())

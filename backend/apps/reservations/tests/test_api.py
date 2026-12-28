@@ -192,17 +192,29 @@ class TestReservationObject:
         body = signed_in.get(f"{LIST_URL}{held.id}/").json()
         assert (body["can_cancel"], body["refund_if_cancelled"]) == (True, "0.00")
 
-    def test_a_cancel_that_failed_at_stripe_still_shows_its_refund(
+    def test_a_cancel_that_failed_at_stripe_can_be_finished_but_not_changed(
         self, signed_in, guest, payment_gateway
     ):
         reservation = paid_stay(guest, days(10), days(13), total_price=Decimal("540.00"))
         payment_gateway.is_down = True
         cancel_url = f"/api/reservations/{reservation.id}/cancel/"
         assert signed_in.post(cancel_url).status_code == 502
-        body = signed_in.get(f"{LIST_URL}{reservation.id}/").json()
-        assert body["refund_if_cancelled"] == "540.00"
         payment_gateway.is_down = False
-        assert signed_in.post(cancel_url).json()["refund"] == "540.00"
+        body = signed_in.get(f"{LIST_URL}{reservation.id}/").json()
+        assert (body["refund_if_cancelled"], body["can_modify"]) == ("540.00", False)
+        assert signed_in.get(LIST_URL, {"when": "upcoming"}).json() == [body]
+        stay_dates = {"check_in": days(11).isoformat(), "check_out": days(14).isoformat()}
+        change = {**stay_dates, "guests": 1, "room_type_id": reservation.room.room_type_id}
+        url = f"/api/reservations/{reservation.id}/"
+        for response in (
+            signed_in.get(f"{url}modify-options/", change),
+            signed_in.patch(url, change, format="json"),
+        ):
+            assert response.status_code == 409
+            assert response.json()["error"]["code"] == "modification_not_allowed"
+            assert "started cancelling" in response.json()["error"]["message"]
+        body = signed_in.post(cancel_url).json()
+        assert (body["status"], body["refund"]) == ("cancelled", "540.00")
 
     def test_a_held_stay_can_be_cancelled_but_not_changed(self, signed_in, guest):
         expires = timezone.now() + timedelta(minutes=15)
