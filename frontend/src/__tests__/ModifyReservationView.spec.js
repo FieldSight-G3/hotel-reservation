@@ -87,7 +87,8 @@ async function confirm(wrapper) {
 const PaymentFormStub = {
   props: ['reservationId'],
   emits: ['paid'],
-  template: '<button class="pay-stub" :data-id="reservationId" @click="$emit(\'paid\')">Pay</button>'
+  template:
+    '<button class="pay-stub" :data-id="reservationId" @click="$emit(\'paid\')">Pay</button>',
 }
 
 async function mountAt(url, mountOptions = {}) {
@@ -256,7 +257,7 @@ describe('ModifyReservationView', () => {
 
     await pay.trigger('click')
     expect(wrapper.get('[data-test="upgrade-paid"]').text()).toBe(
-      'Payment received. Your change is being confirmed.'
+      'Payment received. Your change is being confirmed.',
     )
     expect(wrapper.find('.pay-stub').exists()).toBe(false)
     expect(buttonNamed(wrapper, 'Keep my current room')).toBeUndefined()

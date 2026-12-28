@@ -101,7 +101,8 @@ a charge and a refund instead of a clear "your hold ended" message.
 ### Trying it locally
 
 1. Install the [Stripe CLI](https://docs.stripe.com/stripe-cli) and run `stripe login`.
-2. Run `stripe listen --forward-to localhost:8000/api/webhooks/stripe/`. It prints a `whsec_...`
+2. Run `stripe listen --events payment_intent.succeeded,payment_intent.payment_failed --forward-to localhost:8000/api/webhooks/stripe/`
+   (newer CLI versions require `--events`). It prints a `whsec_...`
    secret: put it in `backend/.env` as `STRIPE_WEBHOOK_SECRET` and restart Django.
 3. Pay with test card `4242 4242 4242 4242` to succeed, or `4000 0000 0000 0002` to be declined.
 
