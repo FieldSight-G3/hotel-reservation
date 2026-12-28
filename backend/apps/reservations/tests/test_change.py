@@ -30,6 +30,17 @@ def booked(guest, room, check_in, check_out, **fields):
     return make_reservation(room, check_in, check_out, **values)
 
 
+def paid(guest, room, check_in, check_out):
+    """Book and pay for a stay through payments, as a guest's booking would."""
+    hold = booked(guest, room, check_in, check_out, status="held", hold_expires_at=soon())
+    pay(hold)
+    return hold
+
+
+def soon():
+    return timezone.now() + timedelta(minutes=15)
+
+
 def change(client, reservation, room_type, check_in, check_out, guests=2):
     body = {"room_type_id": room_type.id, "check_in": str(check_in), "check_out": str(check_out)}
     return client.patch(
@@ -67,7 +78,7 @@ def test_another_guests_reservation_is_a_404_and_anonymous_a_401(api_client, mak
 
 def test_a_same_price_change_moves_the_stay_in_place(signed_in, guest, standard, refunds):
     room = make_room(standard)
-    reservation = booked(guest, room, days(10), days(13))
+    reservation = paid(guest, room, days(10), days(13))
     response = change(signed_in, reservation, standard, days(11), days(14))
     assert response.status_code == 200
     assert (response.json()["result"], response.json()["refund"]) == ("changed", "0.00")
@@ -82,7 +93,7 @@ def test_a_same_price_change_moves_the_stay_in_place(signed_in, guest, standard,
 
 
 def test_a_cheaper_change_refunds_the_difference(signed_in, guest, standard, refunds):
-    reservation = booked(guest, make_room(standard), days(10), days(13))
+    reservation = paid(guest, make_room(standard), days(10), days(13))
     old_deadline = reservation.refund_deadline
     response = change(signed_in, reservation, standard, days(10), days(12))
     assert response.status_code == 200
@@ -99,17 +110,6 @@ def test_a_cancelled_stay_cannot_be_changed(signed_in, guest, standard, refunds)
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "modification_not_allowed"
     assert Reservation.objects.get(pk=reservation.pk).check_in == days(10)
-
-
-def paid(guest, room, check_in, check_out):
-    """Book and pay for a stay through payments, as a guest's booking would."""
-    hold = booked(guest, room, check_in, check_out, status="held", hold_expires_at=soon())
-    pay(hold)
-    return hold
-
-
-def soon():
-    return timezone.now() + timedelta(minutes=15)
 
 
 def test_a_cheaper_change_refunds_the_guests_payment(signed_in, guest, standard, payment_gateway):
@@ -134,11 +134,44 @@ def test_a_cheaper_change_stands_when_stripe_fails_and_its_refund_waits(
     assert Refund.objects.get().status == "pending"
 
 
-def test_a_cheaper_change_without_a_payment_refunds_nothing(signed_in, guest, standard):
-    reservation = booked(guest, make_room(standard), days(10), days(13))
+def quoted(client, reservation, room_type, check_in, check_out):
+    """Return the difference modify-options shows for this room type."""
+    stay = {"check_in": str(check_in), "check_out": str(check_out), "guests": 2}
+    options = client.get(f"/api/reservations/{reservation.id}/modify-options/", stay).json()
+    return next(o["difference"] for o in options if o["room_type_id"] == room_type.id)
+
+
+@pytest.mark.parametrize("already_paid, due", [("0.00", "200.00"), ("50.00", "150.00")])
+def test_a_change_to_an_unpaid_stay_charges_what_was_quoted(
+    signed_in, guest, standard, already_paid, due
+):
+    make_room(standard)
+    if Decimal(already_paid):
+        # Paid 50 while that was the price, then the price was put up to 300.
+        soon_held = {"status": "held", "hold_expires_at": soon()}
+        price = {"total_price": Decimal(already_paid)}
+        room = make_room(standard)
+        reservation = booked(guest, room, days(10), days(13), **soon_held, **price)
+        pay(reservation)
+        reservation.total_price = Decimal("300.00")
+        reservation.save()
+    else:
+        reservation = booked(guest, make_room(standard), days(10), days(13))
+    assert quoted(signed_in, reservation, standard, days(10), days(12)) == due
     response = change(signed_in, reservation, standard, days(10), days(12))
-    assert (response.status_code, response.json()["refund"]) == (200, "0.00")
+    assert (response.status_code, response.json()["upgrade"]["amount_due"]) == (201, due)
     assert not Refund.objects.exists()
+
+
+def test_a_change_before_the_last_refund_is_recorded_does_not_refund_it_again(
+    signed_in, guest, standard, refunds
+):
+    reservation = paid(guest, make_room(standard), days(10), days(13))
+    change(signed_in, reservation, standard, days(10), days(12))
+    # The stubbed refund leaves no record, like a second click that lands before it's saved.
+    response = change(signed_in, reservation, standard, days(10), days(12))
+    assert response.json()["refund"] == "0.00"
+    assert refunds == [Decimal("100.00")]
 
 
 def test_a_dearer_change_holds_the_new_stay_and_starts_its_payment(signed_in, guest, standard):

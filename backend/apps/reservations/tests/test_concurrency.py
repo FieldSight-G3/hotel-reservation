@@ -8,6 +8,7 @@ from django.utils import timezone
 from psycopg.errors import DeadlockDetected
 
 from apps.modifications import services
+from apps.payments.tests.conftest import pay
 from apps.reservations.hotel_time import hotel_today
 from apps.reservations.models import Reservation
 from apps.reservations.tests.conftest import (
@@ -92,12 +93,12 @@ def test_concurrent_changes_onto_the_last_free_room_only_one_succeeds(nightly_pr
             make_room(standard),
             check_in,
             check_in + timedelta(days=3),
-            status="confirmed",
-            hold_expires_at=None,
             total_price=Decimal("300.00"),
         )
         for _ in range(2)
     ]
+    for stay in stays:
+        pay(stay)
     barrier = threading.Barrier(len(stays))
     outcomes = []
 

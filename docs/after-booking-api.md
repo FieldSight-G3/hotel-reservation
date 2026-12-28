@@ -30,12 +30,12 @@ Returned by the list, the detail and the change endpoints.
 | `room_number` | string | |
 | `check_in`, `check_out` | date | |
 | `num_guests` | number | |
-| `total_price` | money | What the guest has paid for this stay. |
+| `total_price` | money | The price of this stay. Payments are counted separately. |
 | `status` | string | `held`, `confirmed`, `cancelled` or `expired`. |
 | `refund_deadline` | timestamp | The last moment to cancel for a full refund. Stored on the reservation; a change can bring it forward but never later. |
 | `hold_expires_at` | timestamp or null | Set while the stay is `held`; the hold page's countdown reads it. |
-| `can_cancel` | boolean | From `refund_for_cancellation` not raising. Hides the Cancel button. |
-| `refund_if_cancelled` | money | From `refund_for_cancellation` with the stored `refund_deadline`, at request time. Shown before confirming. `"0.00"` when `can_cancel` is false. |
+| `can_cancel` | boolean | From `ensure_cancellable` not raising. Hides the Cancel button. |
+| `refund_if_cancelled` | money | From `refund_for_cancellation` with the stored `refund_deadline`, at request time. Counts what was really paid, less refunds, including the payment for a stay this one replaced. Shown before confirming. `"0.00"` when nothing was paid, for a hold, or when `can_cancel` is false. |
 | `can_modify` | boolean | From `ensure_modifiable` not raising. Hides the Change button. |
 
 ## `GET /api/me/reservations/?when=upcoming|past` (#22)
@@ -82,7 +82,7 @@ Every room type for the requested stay, one object each:
 | `max_guests` | number | The room type's capacity. |
 | `available` | boolean | A room of this type is free for the whole stay. |
 | `new_total` | money or null | Null when not available. |
-| `difference` | money or null | From `price_difference` with the reservation's `refund_deadline`: positive to pay, negative to refund, `"0.00"` when nothing changes or a cheaper change is after the deadline. |
+| `difference` | money or null | From `price_difference` on what was really paid, with the reservation's `refund_deadline`: positive to pay, negative to refund, `"0.00"` when nothing changes or a cheaper change is after the deadline. |
 
 Options are per room type, not per room. An option comes back with `available: false` and null
 `new_total` and `difference` when:

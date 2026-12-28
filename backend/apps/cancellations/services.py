@@ -4,18 +4,18 @@ Payments commits its own record before it calls Stripe, so its calls run outside
 transactions. Each step locks the reservations it changes again before changing them.
 """
 
+from collections.abc import Iterable
 from datetime import datetime
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 
 from apps.accounts.roles import Role, has_role
 from apps.cancellations.policy import CancellationNotAllowed, refund_for_cancellation
 from apps.payments import services as payments
-from apps.payments.models import Refund
+from apps.payments.models import Payment, Refund
 from apps.reservations.models import Reservation
-from apps.reservations.serializers import amount_paid
 
 ZERO = Decimal("0.00")
 
@@ -71,13 +71,68 @@ def cancel_key(reservation: Reservation) -> str:
 
 def refund_for(reservation: Reservation, user, now: datetime) -> Decimal:
     """Return the cancel refund; an Admin cancelling a guest's stay refunds what they paid."""
-    paid = amount_paid(reservation)
+    paid = payments.amount_paid(reservation)
     refund = refund_for_cancellation(
         reservation.status, paid, reservation.check_in, reservation.refund_deadline, now
     )
     if has_role(user, Role.ADMIN) and reservation.guest_id != user.pk:
         return paid
     return refund
+
+
+def paid_by_reservation(reservations: Iterable[Reservation]) -> dict[int, Decimal]:
+    """Return what payments' ``amount_paid`` gives for each reservation, without a query for each.
+
+    The links are followed one upgrade back at a time for every reservation together.
+    """
+    replaces = {reservation.pk: reservation.replaces_id for reservation in reservations}
+    wanted = list(replaces)
+    while missing := set(replaces.values()) - replaces.keys() - {None}:
+        replaces.update(dict.fromkeys(missing))
+        originals = Reservation.objects.filter(pk__in=missing)
+        replaces.update(originals.values_list("pk", "replaces_id"))
+    returned = Sum("refunds__amount", filter=~Q(refunds__status=Refund.Status.FAILED))
+    succeeded = Payment.objects.filter(
+        reservation__in=list(replaces), status=Payment.Status.SUCCEEDED
+    )
+    net = dict.fromkeys(replaces, ZERO)
+    for payment in succeeded.annotate(returned=returned):
+        net[payment.reservation_id] += payment.amount - (payment.returned or ZERO)
+    paid = {}
+    for pk in wanted:
+        chain = []
+        current = pk
+        while current is not None and current not in chain:
+            chain.append(current)
+            current = replaces[current]
+        paid[pk] = sum((net[link] for link in chain), ZERO)
+    return paid
+
+
+def refunds_if_cancelled(reservations: list[Reservation], now: datetime) -> dict[int, Decimal]:
+    """Return what the guest would get back by cancelling each reservation now.
+
+    A cancel that failed at Stripe is finished for its first amount, so that amount is shown.
+    """
+    paid = paid_by_reservation(reservations)
+    keys = [cancel_key(reservation) for reservation in reservations]
+    started = Refund.objects.filter(idempotency_key__in=keys).exclude(status=Refund.Status.FAILED)
+    planned = dict(started.values_list("idempotency_key").annotate(total=Sum("amount")))
+    refunds = {}
+    for reservation in reservations:
+        try:
+            refund = refund_for_cancellation(
+                reservation.status,
+                paid[reservation.pk],
+                reservation.check_in,
+                reservation.refund_deadline,
+                now,
+            )
+        except CancellationNotAllowed:
+            refunds[reservation.pk] = ZERO
+        else:
+            refunds[reservation.pk] = planned.get(cancel_key(reservation), refund)
+    return refunds
 
 
 def cancel_reservation(

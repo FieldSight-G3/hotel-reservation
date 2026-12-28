@@ -5,6 +5,7 @@ import pytest
 from django.utils import timezone
 
 from apps.cancellations import services
+from apps.payments.tests.conftest import pay
 from apps.reservations import views
 from apps.reservations.hotel_time import hotel_today
 from apps.reservations.tests.conftest import make_reservation, make_room
@@ -20,6 +21,14 @@ def stay(guest, check_in, check_out, **fields):
     values = {"guest": guest, "status": "confirmed", "hold_expires_at": None}
     values.update(fields)
     return make_reservation(make_room(), check_in, check_out, **values)
+
+
+def paid_stay(guest, check_in, check_out, **fields):
+    """Book a stay and pay its total through payments."""
+    soon = timezone.now() + timedelta(minutes=15)
+    held = stay(guest, check_in, check_out, status="held", hold_expires_at=soon, **fields)
+    pay(held)
+    return held
 
 
 def cancel_url(reservation_id):
@@ -47,7 +56,7 @@ def pin_now(monkeypatch, moment):
 
 
 def test_cancelling_before_the_deadline_refunds_everything(signed_in, guest, refunds):
-    reservation = stay(guest, days(10), days(13), total_price=Decimal("540.00"))
+    reservation = paid_stay(guest, days(10), days(13), total_price=Decimal("540.00"))
     response = signed_in.post(cancel_url(reservation.id))
     assert response.status_code == 200
     body = response.json()
@@ -59,7 +68,7 @@ def test_cancelling_before_the_deadline_refunds_everything(signed_in, guest, ref
 
 
 def test_cancelling_after_the_deadline_refunds_nothing(signed_in, guest, refunds, monkeypatch):
-    reservation = stay(guest, days(10), days(13), total_price=Decimal("540.00"))
+    reservation = paid_stay(guest, days(10), days(13), total_price=Decimal("540.00"))
     pin_now(monkeypatch, reservation.refund_deadline + timedelta(seconds=1))
     response = signed_in.post(cancel_url(reservation.id))
     assert (response.status_code, response.json()["refund"]) == (200, "0.00")
@@ -129,7 +138,7 @@ def test_an_admin_can_cancel_a_guests_reservation(api_client, admin_user, guest,
 def test_an_admin_cancelling_a_guests_stay_after_the_deadline_refunds_everything(
     api_client, admin_user, guest, refunds, monkeypatch
 ):
-    reservation = stay(guest, days(10), days(13), total_price=Decimal("540.00"))
+    reservation = paid_stay(guest, days(10), days(13), total_price=Decimal("540.00"))
     pin_now(monkeypatch, reservation.refund_deadline + timedelta(seconds=1))
     api_client.force_authenticate(admin_user)
     response = api_client.post(cancel_url(reservation.id))
@@ -140,7 +149,7 @@ def test_an_admin_cancelling_a_guests_stay_after_the_deadline_refunds_everything
 def test_an_admin_cancelling_their_own_stay_after_the_deadline_refunds_nothing(
     api_client, admin_user, refunds, monkeypatch
 ):
-    reservation = stay(admin_user, days(10), days(13), total_price=Decimal("540.00"))
+    reservation = paid_stay(admin_user, days(10), days(13), total_price=Decimal("540.00"))
     pin_now(monkeypatch, reservation.refund_deadline + timedelta(seconds=1))
     api_client.force_authenticate(admin_user)
     response = api_client.post(cancel_url(reservation.id))

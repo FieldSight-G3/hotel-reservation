@@ -11,7 +11,7 @@ from rest_framework.response import Response
 from apps.accounts.permissions import IsGuest, IsOwnerOrAdmin
 from apps.accounts.roles import Role, has_role
 from apps.cancellations.policy import CancellationNotAllowed
-from apps.cancellations.services import cancel_reservation
+from apps.cancellations.services import cancel_reservation, refunds_if_cancelled
 from apps.catalog.models import RoomType
 from apps.core.exceptions import ApiError
 from apps.modifications.policy import InvalidStay, ModificationNotAllowed, ensure_modifiable
@@ -91,6 +91,13 @@ class MyReservationList(MyReservationsMixin, generics.ListAPIView):
         if when == "past":
             return reservations.exclude(upcoming).order_by("-check_in", "-id")
         raise BadRequest("Ask for when=upcoming or when=past.")
+
+    def list(self, request, *args, **kwargs) -> Response:
+        """Return the reservations, looking up all their refunds together."""
+        reservations = list(self.get_queryset())
+        refunds = refunds_if_cancelled(reservations, self.now)
+        context = {**self.get_serializer_context(), "refunds": refunds}
+        return Response(ReservationSerializer(reservations, many=True, context=context).data)
 
 
 class MyReservationDetail(MyReservationsMixin, generics.RetrieveAPIView):

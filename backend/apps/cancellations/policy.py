@@ -31,19 +31,24 @@ def normal_refund_deadline(check_in: date) -> datetime:
     return check_in_moment(check_in).astimezone(UTC) - FULL_REFUND_NOTICE
 
 
+def ensure_cancellable(status: str, check_in: date, now: datetime) -> None:
+    """Raise ``CancellationNotAllowed`` unless the stay is held or confirmed and hasn't started."""
+    if status not in CANCELLABLE_STATUSES:
+        raise CancellationNotAllowed("This reservation is already cancelled or expired.")
+    if now >= check_in_moment(check_in):
+        raise CancellationNotAllowed("This stay has already started, so it can't be cancelled.")
+
+
 def refund_for_cancellation(
     status: str, paid: Decimal, check_in: date, refund_deadline: datetime, now: datetime
 ) -> Decimal:
     """Return what's refunded if the guest cancels now: everything paid by the deadline, else zero.
 
+    A hold refunds nothing: for a held upgrade, ``paid`` is the original stay's money.
     Raises ``CancellationNotAllowed`` if the reservation is already cancelled or expired, or
     the stay has started.
     """
-    if status not in CANCELLABLE_STATUSES:
-        raise CancellationNotAllowed("This reservation is already cancelled or expired.")
-    starts_at = check_in_moment(check_in)
-    if now >= starts_at:
-        raise CancellationNotAllowed("This stay has already started, so it can't be cancelled.")
-    if now <= refund_deadline:
+    ensure_cancellable(status, check_in, now)
+    if status != "held" and now <= refund_deadline:
         return paid
     return NO_REFUND

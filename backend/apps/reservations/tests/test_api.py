@@ -6,6 +6,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
+from apps.payments.tests.conftest import pay
 from apps.reservations import views
 from apps.reservations.hotel_time import hotel_today, normal_refund_deadline
 from apps.reservations.models import Reservation
@@ -25,6 +26,23 @@ def stay(guest, check_in, check_out, room=None, **fields):
     values = {"guest": guest, "status": CONFIRMED, "hold_expires_at": None}
     values.update(fields)
     return make_reservation(room or make_room(), check_in, check_out, **values)
+
+
+def paid_stay(guest, check_in, check_out, **fields):
+    """Book a stay and pay its total through payments."""
+    soon = timezone.now() + timedelta(minutes=15)
+    held = stay(guest, check_in, check_out, status="held", hold_expires_at=soon, **fields)
+    pay(held)
+    return held
+
+
+def upgrade_stay(original, total):
+    """Replace a paid stay with a dearer one for the same nights and pay the difference."""
+    nights = (original.check_in, original.check_out)
+    upgraded = paid_stay(original.guest, *nights, total_price=Decimal(total), replaces=original)
+    original.status = "cancelled"
+    original.save()
+    return upgraded
 
 
 def ids(response):
@@ -86,11 +104,30 @@ class TestList:
         reservation_queries = [q for q in queries if "reservations_reservation" in q["sql"]]
         assert len(reservation_queries) == 1
 
+    def test_reads_refunds_without_a_query_per_reservation(self, signed_in, guest):
+        def upgraded_stay(n):
+            original = paid_stay(guest, days(n), days(n + 1))
+            upgrade_stay(original, "160.00")
+
+        def count_queries():
+            with CaptureQueriesContext(connection) as queries:
+                response = signed_in.get(LIST_URL, {"when": "upcoming"})
+            refunds = {reservation["refund_if_cancelled"] for reservation in response.json()}
+            assert refunds == {"160.00"}
+            return len(queries)
+
+        upgraded_stay(10)
+        count_queries()  # The first request also looks up the guest's role.
+        for_one = count_queries()
+        for n in range(20, 40, 5):
+            upgraded_stay(n)
+        assert count_queries() == for_one
+
 
 class TestReservationObject:
     def test_has_the_contract_fields(self, signed_in, guest):
         room = make_room(make_room_type(name="Deluxe King"), number="204")
-        reservation = stay(
+        reservation = paid_stay(
             guest, days(10), days(13), room=room, num_guests=2, total_price=Decimal("540.00")
         )
         body = signed_in.get(f"{LIST_URL}{reservation.id}/").json()
@@ -106,7 +143,7 @@ class TestReservationObject:
             "total_price": "540.00",
             "status": "confirmed",
             "refund_deadline": timezone.localtime(deadline).isoformat(),
-            "hold_expires_at": None,
+            "hold_expires_at": timezone.localtime(reservation.hold_expires_at).isoformat(),
             "can_cancel": True,
             "refund_if_cancelled": "540.00",
             "can_modify": True,
@@ -124,12 +161,48 @@ class TestReservationObject:
     def test_cancel_and_change_around_the_refund_deadline(
         self, signed_in, guest, monkeypatch, offset, can_cancel, refund, can_modify
     ):
-        reservation = stay(guest, days(10), days(13), total_price=Decimal("540.00"))
+        reservation = paid_stay(guest, days(10), days(13), total_price=Decimal("540.00"))
         pin_now(monkeypatch, reservation.refund_deadline + offset)
         body = signed_in.get(f"{LIST_URL}{reservation.id}/").json()
         assert body["can_cancel"] is can_cancel
         assert body["refund_if_cancelled"] == refund
         assert body["can_modify"] is can_modify
+
+    def test_an_unpaid_confirmed_stay_shows_and_gets_no_refund(self, signed_in, guest):
+        reservation = stay(guest, days(10), days(13), total_price=Decimal("540.00"))
+        body = signed_in.get(f"{LIST_URL}{reservation.id}/").json()
+        assert (body["can_cancel"], body["refund_if_cancelled"]) == (True, "0.00")
+        cancelled = signed_in.post(f"/api/reservations/{reservation.id}/cancel/").json()
+        assert cancelled["refund"] == "0.00"
+
+    def test_an_upgraded_stay_shows_and_gets_both_payments_back(self, signed_in, guest):
+        original = paid_stay(guest, days(10), days(13), total_price=Decimal("300.00"))
+        upgraded = upgrade_stay(original, "360.00")
+        body = signed_in.get(f"{LIST_URL}{upgraded.id}/").json()
+        assert body["refund_if_cancelled"] == "360.00"
+        cancelled = signed_in.post(f"/api/reservations/{upgraded.id}/cancel/").json()
+        assert cancelled["refund"] == "360.00"
+
+    def test_a_held_upgrade_does_not_show_the_originals_money_as_its_refund(self, signed_in, guest):
+        original = paid_stay(guest, days(10), days(13), total_price=Decimal("300.00"))
+        soon = timezone.now() + timedelta(minutes=15)
+        held = stay(
+            guest, days(10), days(13), status="held", hold_expires_at=soon, replaces=original
+        )
+        body = signed_in.get(f"{LIST_URL}{held.id}/").json()
+        assert (body["can_cancel"], body["refund_if_cancelled"]) == (True, "0.00")
+
+    def test_a_cancel_that_failed_at_stripe_still_shows_its_refund(
+        self, signed_in, guest, payment_gateway
+    ):
+        reservation = paid_stay(guest, days(10), days(13), total_price=Decimal("540.00"))
+        payment_gateway.is_down = True
+        cancel_url = f"/api/reservations/{reservation.id}/cancel/"
+        assert signed_in.post(cancel_url).status_code == 502
+        body = signed_in.get(f"{LIST_URL}{reservation.id}/").json()
+        assert body["refund_if_cancelled"] == "540.00"
+        payment_gateway.is_down = False
+        assert signed_in.post(cancel_url).json()["refund"] == "540.00"
 
     def test_a_held_stay_can_be_cancelled_but_not_changed(self, signed_in, guest):
         expires = timezone.now() + timedelta(minutes=15)
