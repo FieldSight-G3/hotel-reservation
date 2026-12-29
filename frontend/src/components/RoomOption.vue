@@ -50,7 +50,8 @@ const emit = defineEmits(['choose'])
   font-size: 0.85rem;
   padding: 0.15rem 0.5rem;
   border-radius: 999px;
-  background: #eef2f6;
+  background: rgb(var(--v-theme-surface-variant));
+  color: rgb(var(--v-theme-on-surface-variant));
 }
 .total,
 .difference {

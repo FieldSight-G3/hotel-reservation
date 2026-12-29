@@ -90,7 +90,8 @@ function closeOnEscape() {
   width: min(28rem, 100%);
   padding: 1.25rem;
   border-radius: 8px;
-  background: white;
+  background: rgb(var(--v-theme-surface));
+  color: rgb(var(--v-theme-on-surface));
 }
 .dialog h2 {
   margin-top: 0;
@@ -108,12 +109,11 @@ function closeOnEscape() {
   padding: 0.5rem 1rem;
   border: 1px solid #d0d5dd;
   border-radius: 6px;
-  background: white;
   cursor: pointer;
 }
 .actions .danger {
-  border-color: #d92d20;
-  background: #d92d20;
-  color: white;
+  border-color: rgb(var(--v-theme-error));
+  background: rgb(var(--v-theme-error));
+  color: rgb(var(--v-theme-on-error));
 }
 </style>

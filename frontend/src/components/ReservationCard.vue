@@ -91,14 +91,17 @@ function reportCancelled(result) {
   font-size: 0.85rem;
   padding: 0.15rem 0.5rem;
   border-radius: 999px;
-  background: #eef2f6;
+  background: rgb(var(--v-theme-surface-variant));
+  color: rgb(var(--v-theme-on-surface-variant));
 }
 .status-confirmed {
-  background: #dcfae6;
+  background: rgb(var(--v-theme-success));
+  color: rgb(var(--v-theme-on-success));
 }
 .status-cancelled,
 .status-expired {
-  background: #fee4e2;
+  background: rgb(var(--v-theme-error));
+  color: rgb(var(--v-theme-on-error));
 }
 .total {
   font-weight: 600;
@@ -107,17 +110,16 @@ function reportCancelled(result) {
   display: inline-block;
   margin-right: 0.5rem;
   padding: 0.4rem 0.9rem;
-  border: 1px solid #1d2939;
+  border: 1px solid currentcolor;
   border-radius: 6px;
-  color: #1d2939;
+  color: inherit;
   text-decoration: none;
 }
 .cancel {
   padding: 0.4rem 0.9rem;
-  border: 1px solid #d92d20;
+  border: 1px solid currentcolor;
   border-radius: 6px;
-  background: white;
-  color: #d92d20;
+  color: rgb(var(--v-theme-error));
   cursor: pointer;
 }
 </style>
