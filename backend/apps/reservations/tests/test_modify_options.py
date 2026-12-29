@@ -2,7 +2,9 @@ from datetime import timedelta
 from decimal import Decimal
 
 import pytest
+from django.utils import timezone
 
+from apps.payments.tests.conftest import pay
 from apps.reservations import views
 from apps.reservations.hotel_time import hotel_today
 from apps.reservations.tests.conftest import make_reservation, make_room, make_room_type
@@ -33,6 +35,14 @@ def booked(guest, room, check_in, check_out, **fields):
     return make_reservation(room, check_in, check_out, **values)
 
 
+def paid(guest, room, check_in, check_out):
+    """Book a stay and pay its total through payments."""
+    soon = timezone.now() + timedelta(minutes=15)
+    held = booked(guest, room, check_in, check_out, status="held", hold_expires_at=soon)
+    pay(held)
+    return held
+
+
 def by_name(response):
     return {option["room_type_name"]: option for option in response.json()}
 
@@ -49,7 +59,7 @@ def standard():
 
 
 def test_lists_every_room_type_with_its_price_and_difference(signed_in, guest, standard):
-    reservation = booked(guest, make_room(standard), days(10), days(13))
+    reservation = paid(guest, make_room(standard), days(10), days(13))
     make_room(make_room_type(name="Suite", max_guests=4, nightly_price=Decimal("150.00")))
     make_room(make_room_type(name="Single", max_guests=1, nightly_price=Decimal("80.00")))
     response = signed_in.get(options_url(reservation.id, days(10), days(13), 2))
@@ -73,7 +83,7 @@ def test_lists_every_room_type_with_its_price_and_difference(signed_in, guest, s
 
 
 def test_the_guests_own_stay_does_not_block_its_room(signed_in, guest, standard):
-    reservation = booked(guest, make_room(standard), days(10), days(13))
+    reservation = paid(guest, make_room(standard), days(10), days(13))
     response = signed_in.get(options_url(reservation.id, days(11), days(13), 2))
     option = by_name(response)["Standard"]
     assert (option["available"], option["difference"]) == (True, "-100.00")
@@ -82,7 +92,7 @@ def test_the_guests_own_stay_does_not_block_its_room(signed_in, guest, standard)
 def test_a_cheaper_change_after_the_deadline_refunds_nothing(
     signed_in, guest, standard, monkeypatch
 ):
-    reservation = booked(guest, make_room(standard), days(10), days(13))
+    reservation = paid(guest, make_room(standard), days(10), days(13))
     monkeypatch.setattr(
         views, "current_time", lambda: reservation.refund_deadline + timedelta(seconds=1)
     )
@@ -93,7 +103,7 @@ def test_a_cheaper_change_after_the_deadline_refunds_nothing(
 def test_a_costlier_change_cannot_reuse_the_current_room_for_shared_nights(
     signed_in, guest, standard
 ):
-    reservation = booked(guest, make_room(standard), days(10), days(13))
+    reservation = paid(guest, make_room(standard), days(10), days(13))
     overlapping = signed_in.get(options_url(reservation.id, days(10), days(14), 2))
     assert by_name(overlapping)["Standard"]["available"] is False
     later = signed_in.get(options_url(reservation.id, days(20), days(24), 2))

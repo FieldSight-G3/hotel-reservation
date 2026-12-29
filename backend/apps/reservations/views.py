@@ -11,10 +11,10 @@ from rest_framework.response import Response
 from apps.accounts.permissions import IsGuest, IsOwnerOrAdmin
 from apps.accounts.roles import Role, has_role
 from apps.cancellations.policy import CancellationNotAllowed
-from apps.cancellations.services import cancel_reservation
+from apps.cancellations.services import cancel_reservation, refunds_if_cancelled, started_cancels
 from apps.catalog.models import RoomType
 from apps.core.exceptions import ApiError
-from apps.modifications.policy import InvalidStay, ModificationNotAllowed, ensure_modifiable
+from apps.modifications.policy import InvalidStay, ModificationNotAllowed
 from apps.modifications.services import (
     CapacityExceeded,
     ChangeQuote,
@@ -22,6 +22,7 @@ from apps.modifications.services import (
     RoomUnavailable,
     UpgradePending,
     change_reservation,
+    ensure_can_change,
     quote_change,
     release_expired_upgrades,
     validate_new_stay,
@@ -91,6 +92,16 @@ class MyReservationList(MyReservationsMixin, generics.ListAPIView):
         if when == "past":
             return reservations.exclude(upcoming).order_by("-check_in", "-id")
         raise BadRequest("Ask for when=upcoming or when=past.")
+
+    def list(self, request, *args, **kwargs) -> Response:
+        """Return the reservations, looking up all their refunds and cancels together."""
+        reservations = list(self.get_queryset())
+        context = {
+            **self.get_serializer_context(),
+            "refunds": refunds_if_cancelled(reservations, self.now),
+            "started_cancels": started_cancels(reservations),
+        }
+        return Response(ReservationSerializer(reservations, many=True, context=context).data)
 
 
 class MyReservationDetail(MyReservationsMixin, generics.RetrieveAPIView):
@@ -176,7 +187,7 @@ class ModifyOptions(OwnOrAdminReservationMixin, generics.GenericAPIView):
         release_expired_upgrades(now)
         reservation = self.get_reservation(pk)
         try:
-            ensure_modifiable(reservation.status, reservation.check_in, now)
+            ensure_can_change(reservation, now)
         except ModificationNotAllowed as error:
             raise ModificationConflict(str(error)) from None
         check_in, check_out, guests = requested_stay(request.query_params)

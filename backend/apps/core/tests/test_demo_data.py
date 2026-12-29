@@ -9,7 +9,7 @@ from django.core.management import call_command
 
 from apps.accounts.roles import Role, get_role
 from apps.catalog.models import Room, RoomBlock, RoomType
-from apps.core.demo_data import ROOM_TYPES, STAYS, guest_email
+from apps.core.demo_data import MODIFIED, ROOM_TYPES, STAYS, guest_email
 from apps.reservations.hotel_time import hotel_today
 from apps.reservations.models import Reservation
 
@@ -36,8 +36,8 @@ def counts():
 def test_loads_the_required_amounts(monkeypatch):
     monkeypatch.delenv("DEMO_PASSWORD", raising=False)
     output = run("--password", PASSWORD)
-    assert counts() == (3, 20, 12, 30, 1)
-    assert "Created 3 room types, 20 rooms, 12 accounts and 30 reservations." in output
+    assert counts() == (3, 20, 12, 34, 1)
+    assert "Created 3 room types, 20 rooms, 12 accounts and 34 reservations." in output
 
 
 def test_reservations_cover_past_current_upcoming_cancelled_and_holds():
@@ -46,11 +46,24 @@ def test_reservations_cover_past_current_upcoming_cancelled_and_holds():
     confirmed = Reservation.objects.filter(status="confirmed")
     assert confirmed.filter(check_out__lte=today).count() == 10
     assert confirmed.filter(check_in__lte=today, check_out__gt=today).count() == 1
-    assert confirmed.filter(check_in__gt=today).count() == 12
-    assert Reservation.objects.filter(status="cancelled").count() == 4
+    assert confirmed.filter(check_in__gt=today).count() == 14
+    assert Reservation.objects.filter(status="cancelled").count() == 5
     assert Reservation.objects.filter(status="expired").count() == 2
-    held = Reservation.objects.get(status="held")
-    assert held.hold_expires_at is not None
+    held = Reservation.objects.filter(status="held")
+    assert held.count() == 2
+    assert all(reservation.hold_expires_at for reservation in held)
+
+
+def test_modified_reservations_link_each_upgrade_to_its_original():
+    run("--password", PASSWORD)
+    paid, waiting = Reservation.objects.filter(replaces__isnull=False).order_by("check_in")
+    assert (paid.status, paid.replaces.status) == ("confirmed", "cancelled")
+    assert (waiting.status, waiting.replaces.status) == ("held", "confirmed")
+    for upgrade in (paid, waiting):
+        assert upgrade.guest == upgrade.replaces.guest
+        assert upgrade.total_price > upgrade.replaces.total_price
+        assert upgrade.refund_deadline == upgrade.replaces.refund_deadline
+        assert upgrade.hold_expires_at is not None
 
 
 def test_prices_come_from_the_room_type():
@@ -62,7 +75,7 @@ def test_prices_come_from_the_room_type():
 
 def test_stays_fit_their_rooms():
     capacity = {room: spec["max_guests"] for spec in ROOM_TYPES for room in spec["rooms"]}
-    for stay in STAYS:
+    for stay in STAYS + [stay for pair in MODIFIED for stay in pair]:
         assert stay.guests <= capacity[stay.room], stay
 
 
@@ -110,8 +123,9 @@ def test_reset_replaces_the_demo_reservations():
     run("--password", PASSWORD)
     old_ids = set(Reservation.objects.values_list("id", flat=True))
     run("--password", PASSWORD, "--reset")
-    assert counts() == (3, 20, 12, 30, 1)
+    assert counts() == (3, 20, 12, 34, 1)
     assert old_ids.isdisjoint(Reservation.objects.values_list("id", flat=True))
+    assert Reservation.objects.filter(replaces__isnull=False).count() == 2
 
 
 def test_reset_leaves_other_guests_reservations_alone(make_user):

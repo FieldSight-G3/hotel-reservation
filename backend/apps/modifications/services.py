@@ -1,7 +1,7 @@
 """Pricing a change to a reservation, checking a room is free for it and confirming it."""
 
 import logging
-from collections.abc import Iterator
+from collections.abc import Container, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -16,6 +16,7 @@ from apps.cancellations import services as refunds
 from apps.catalog.models import Room, RoomType
 from apps.catalog.pricing import stay_price
 from apps.modifications.policy import (
+    ModificationNotAllowed,
     carried_refund_deadline,
     ensure_modifiable,
     price_difference,
@@ -27,7 +28,6 @@ from apps.payments.models import Payment, Refund
 from apps.payments.services import PaymentStart
 from apps.reservations.availability import free_rooms
 from apps.reservations.models import Reservation
-from apps.reservations.serializers import amount_paid
 
 logger = logging.getLogger(__name__)
 ZERO = Decimal("0.00")
@@ -53,8 +53,25 @@ class UpgradePending(Exception):
 class ChangeQuote:
     """What the new stay costs and what the guest pays (positive) or gets back (negative)."""
 
+    paid: Decimal
     new_total: Decimal
     difference: Decimal
+
+
+def ensure_can_change(
+    reservation: Reservation, now: datetime, started_cancels: Container[int] | None = None
+) -> None:
+    """Raise ``ModificationNotAllowed`` if the policy refuses a change or a cancel has started.
+
+    A list passes the ids in ``started_cancels`` so they aren't looked up for each reservation.
+    """
+    ensure_modifiable(reservation.status, reservation.check_in, now)
+    if started_cancels is None:
+        started_cancels = refunds.started_cancels([reservation])
+    if reservation.pk in started_cancels:
+        raise ModificationNotAllowed(
+            "You've started cancelling this stay. Finish cancelling it in My reservations."
+        )
 
 
 def validate_new_stay(check_in: date, check_out: date, guests: int, now: datetime) -> None:
@@ -62,6 +79,15 @@ def validate_new_stay(check_in: date, check_out: date, guests: int, now: datetim
     today = timezone.localtime(now, timezone.get_default_timezone()).date()
     # Capacity is checked per room type when quoting, so it isn't an error here.
     validate_stay(check_in, check_out, guests, capacity=guests, today=today)
+
+
+def paid_for_stay(reservation: Reservation) -> Decimal:
+    """Return what the guest has paid towards this stay's price.
+
+    A change lowers the price before its refund is recorded, so anything paid over the price is
+    left out. Otherwise a second change made in between would refund the same money again.
+    """
+    return min(payments.amount_paid(reservation), reservation.total_price)
 
 
 def quote_change(
@@ -80,13 +106,12 @@ def quote_change(
     if guests > room_type.max_guests:
         return None
     new_total = stay_price(room_type, check_in, check_out)
-    difference = price_difference(
-        amount_paid(reservation), new_total, reservation.refund_deadline, now
-    )
+    paid = paid_for_stay(reservation)
+    difference = price_difference(paid, new_total, reservation.refund_deadline, now)
     ignoring = None if difference > 0 else reservation
     if not free_rooms(room_type, check_in, check_out, ignoring=ignoring).exists():
         return None
-    return ChangeQuote(new_total, difference)
+    return ChangeQuote(paid, new_total, difference)
 
 
 @dataclass(frozen=True)
@@ -160,7 +185,8 @@ def release_expired_upgrades(now: datetime | None = None) -> int:
 def retry_pending_refunds() -> int:
     """Send again the refunds our keys left pending after Stripe failed, returning how many.
 
-    Each key is retried for the amount first planned, so nothing is refunded twice.
+    Each key is retried for the amount first planned, so nothing is refunded twice. Stays whose
+    cancel has now been refunded are cancelled too.
     """
     unsent = Refund.objects.filter(status=Refund.Status.PENDING, stripe_refund_id="")
     keys = set(unsent.values_list("idempotency_key", flat=True))
@@ -175,6 +201,7 @@ def retry_pending_refunds() -> int:
             logger.warning("Refund %s is still pending: %s", key, error)
             continue
         sent += 1
+    refunds.finish_refunded_cancels()
     return sent
 
 
@@ -187,7 +214,7 @@ def checked_quote(
     now: datetime,
 ) -> ChangeQuote:
     """Run every check on a change and return its price, raising if it can't be made."""
-    ensure_modifiable(reservation.status, reservation.check_in, now)
+    ensure_can_change(reservation, now)
     if reservation.upgrades.filter(status=Reservation.Status.HELD).exists():
         raise UpgradePending("You already have a change waiting for payment.")
     validate_new_stay(check_in, check_out, guests, now)
@@ -210,13 +237,12 @@ def change_in_place(
     """Move the locked reservation to the new stay and return the refund it's owed."""
     rooms = free_rooms(room_type, check_in, check_out, ignoring=reservation)
     room = rooms.filter(pk=reservation.room_id).first() or first_room(rooms)
-    paid = amount_paid(reservation)
     reservation.room = room
     reservation.check_in = check_in
     reservation.check_out = check_out
     reservation.num_guests = guests
     # What the guest has paid: lower only when the difference is refunded.
-    reservation.total_price = paid + quote.difference
+    reservation.total_price = quote.paid + quote.difference
     reservation.refund_deadline = carried_refund_deadline(reservation.refund_deadline, check_in)
     with room_still_free():
         reservation.save()

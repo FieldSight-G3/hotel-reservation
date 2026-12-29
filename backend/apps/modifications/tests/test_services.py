@@ -5,6 +5,7 @@ import pytest
 from django.utils import timezone
 
 from apps.modifications import services
+from apps.payments.tests.conftest import pay
 from apps.reservations.hotel_time import hotel_today
 from apps.reservations.tests.conftest import make_reservation, make_room, make_room_type
 
@@ -20,7 +21,10 @@ def booked(room, **fields):
 
 
 def test_a_cheaper_change_can_keep_its_own_room_but_not_exceed_capacity(guest):
-    reservation = booked(make_room(), guest=guest, total_price=Decimal("1000.00"))
+    soon = timezone.now() + timedelta(minutes=15)
+    held = {"status": "held", "hold_expires_at": soon}
+    reservation = booked(make_room(), guest=guest, total_price=Decimal("1000.00"), **held)
+    pay(reservation)
     room_type, now = reservation.room.room_type, timezone.now()
     stay = (reservation.check_in, reservation.check_out)
     quote = services.quote_change(reservation, room_type, *stay, 1, now)
