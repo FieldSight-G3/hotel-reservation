@@ -11,7 +11,7 @@ class Command(BaseCommand):
     """Load the demo data described in ``apps.core.demo_data``. Safe to run more than once."""
 
     help = (
-        "Load 3 room types, 20 rooms, 10 guests and 30 reservations for demos. "
+        "Load 8 room types, 29 rooms, 10 guests and 34 reservations for demos. "
         "Running it again changes nothing; --reset redates the reservations from today."
     )
 

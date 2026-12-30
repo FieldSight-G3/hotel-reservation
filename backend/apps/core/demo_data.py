@@ -1,6 +1,6 @@
 """Sample data for demos and local development (issue #4, deliverable DEL-9).
 
-Loads 3 room types, 20 rooms, 10 guest accounts and 34 reservations: past stays, a stay under
+Loads 8 room types, 29 rooms, 10 guest accounts and 34 reservations: past stays, a stay under
 way, upcoming stays, cancellations, expired holds, one active hold and two modified stays (each
 an original and its upgrade). Run it with::
 
@@ -67,6 +67,61 @@ ROOM_TYPES = [
         "nightly_price": Decimal("259.00"),
         "amenities": ["Wi-Fi", "Air conditioning", "Balcony", "Kitchenette", "Sofa bed"],
         "rooms": ["402", "403", "404", "405"],
+    },
+    {
+        "name": "Cozy Single",
+        "description": "A snug room with a single bed and a desk, for one.",
+        "max_guests": 1,
+        "nightly_price": Decimal("89.00"),
+        "amenities": ["Wi-Fi", "Air conditioning", "Work desk"],
+        "rooms": ["106", "107"],
+    },
+    {
+        "name": "Garden Twin",
+        "description": "Two twin beds and a view of the garden.",
+        "max_guests": 2,
+        "nightly_price": Decimal("139.00"),
+        "amenities": ["Wi-Fi", "Air conditioning", "Coffee maker"],
+        "rooms": ["206", "207"],
+    },
+    {
+        "name": "Balcony King",
+        "description": "A king room with a bathtub and a private balcony.",
+        "max_guests": 2,
+        "nightly_price": Decimal("199.00"),
+        "amenities": ["Wi-Fi", "Air conditioning", "Coffee maker", "Bathtub", "Balcony"],
+        "rooms": ["306", "307"],
+    },
+    {
+        "name": "Willow Studio",
+        "description": "A studio with a kitchenette and a sofa bed. Sleeps three.",
+        "max_guests": 3,
+        "nightly_price": Decimal("219.00"),
+        "amenities": [
+            "Wi-Fi",
+            "Air conditioning",
+            "Coffee maker",
+            "Work desk",
+            "Kitchenette",
+            "Sofa bed",
+        ],
+        "rooms": ["406", "407"],
+    },
+    {
+        "name": "Penthouse Suite",
+        "description": "The whole top floor, with a wide balcony. Sleeps six.",
+        "max_guests": 6,
+        "nightly_price": Decimal("429.00"),
+        "amenities": [
+            "Wi-Fi",
+            "Air conditioning",
+            "Coffee maker",
+            "Bathtub",
+            "Balcony",
+            "Kitchenette",
+            "Sofa bed",
+        ],
+        "rooms": ["501"],
     },
 ]
 

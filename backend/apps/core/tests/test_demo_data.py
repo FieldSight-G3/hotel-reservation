@@ -36,8 +36,19 @@ def counts():
 def test_loads_the_required_amounts(monkeypatch):
     monkeypatch.delenv("DEMO_PASSWORD", raising=False)
     output = run("--password", PASSWORD)
-    assert counts() == (3, 20, 12, 34, 1)
-    assert "Created 3 room types, 20 rooms, 12 accounts and 34 reservations." in output
+    assert counts() == (8, 29, 12, 34, 1)
+    assert "Created 8 room types, 29 rooms, 12 accounts and 34 reservations." in output
+
+
+def test_room_types_suit_different_guests_and_budgets():
+    run("--password", PASSWORD)
+    room_types = RoomType.objects.prefetch_related("amenities", "rooms")
+    assert {room_type.max_guests for room_type in room_types} == {1, 2, 3, 4, 6}
+    assert len({room_type.nightly_price for room_type in room_types}) == 8
+    for room_type in room_types:
+        assert room_type.description, room_type
+        assert room_type.amenities.exists(), room_type
+        assert room_type.rooms.exists(), room_type
 
 
 def test_reservations_cover_past_current_upcoming_cancelled_and_holds():
@@ -123,7 +134,7 @@ def test_reset_replaces_the_demo_reservations():
     run("--password", PASSWORD)
     old_ids = set(Reservation.objects.values_list("id", flat=True))
     run("--password", PASSWORD, "--reset")
-    assert counts() == (3, 20, 12, 34, 1)
+    assert counts() == (8, 29, 12, 34, 1)
     assert old_ids.isdisjoint(Reservation.objects.values_list("id", flat=True))
     assert Reservation.objects.filter(replaces__isnull=False).count() == 2
 

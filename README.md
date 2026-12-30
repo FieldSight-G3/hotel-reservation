@@ -51,7 +51,7 @@ cd backend
 uv run python manage.py seed_demo_data --password <pick a password>
 ```
 
-This loads 3 room types, 20 rooms, 10 guests (`guest01@willow.example` to
+This loads 8 room types, 29 rooms, 10 guests (`guest01@willow.example` to
 `guest10@willow.example`), a manager (`manager@willow.example`), an admin
 (`admin@willow.example`) and 34 reservations: past, under way, upcoming, cancelled,
 on hold and modified. They all sign in with the password you give, which can also come
