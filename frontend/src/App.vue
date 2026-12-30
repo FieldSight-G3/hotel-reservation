@@ -22,7 +22,7 @@ const links = [
   { title: 'Home', icon: 'mdi-home-outline', to: { name: 'home' } },
   { title: 'Book a room', icon: 'mdi-calendar-check-outline', to: { name: 'booking' } },
   { title: 'My profile', icon: 'mdi-account-outline', to: { name: 'profile' }, auth: true },
-  { title: 'Manage', icon: 'mdi-cog-outline', to: { name: 'manage-amenities' }, role: 'Manager' },
+  { title: 'Manage', icon: 'mdi-cog-outline', to: { name: 'manage-room-types' }, role: 'Manager' },
 ]
 
 const visibleLinks = computed(() =>

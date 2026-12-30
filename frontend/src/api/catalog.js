@@ -40,3 +40,49 @@ export function updateAmenity(id, { name }) {
 export function deleteAmenity(id) {
   return apiFetch(`/api/amenities/${id}/`, { method: 'DELETE' })
 }
+
+/**
+ * @typedef {object} RoomType
+ * @property {number} id
+ * @property {string} name
+ * @property {string} description
+ * @property {number} max_guests
+ * @property {string} nightly_price Dollars as a decimal string, for example "129.00".
+ * @property {string[]} amenities Amenity names.
+ */
+
+/**
+ * All room types, sorted by name.
+ * @returns {Promise<RoomType[]>} The room types.
+ */
+export function fetchRoomTypes() {
+  return apiFetch('/api/room-types/')
+}
+
+/**
+ * Add a room type.
+ * @param {Omit<RoomType, 'id'>} roomType The new room type.
+ * @returns {Promise<RoomType>} The saved room type.
+ */
+export function createRoomType(roomType) {
+  return apiFetch('/api/room-types/', { method: 'POST', body: JSON.stringify(roomType) })
+}
+
+/**
+ * Change a room type. The API refuses a guest limit below a booked stay's guests.
+ * @param {number} id The room type.
+ * @param {Partial<Omit<RoomType, 'id'>>} changes The fields to change.
+ * @returns {Promise<RoomType>} The saved room type.
+ */
+export function updateRoomType(id, changes) {
+  return apiFetch(`/api/room-types/${id}/`, { method: 'PATCH', body: JSON.stringify(changes) })
+}
+
+/**
+ * Delete a room type. The API refuses (409 `in_use`) while it still has rooms.
+ * @param {number} id The room type.
+ * @returns {Promise<null>} Nothing.
+ */
+export function deleteRoomType(id) {
+  return apiFetch(`/api/room-types/${id}/`, { method: 'DELETE' })
+}

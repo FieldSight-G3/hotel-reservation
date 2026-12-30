@@ -5,6 +5,12 @@
  */
 export const manageRoutes = [
   {
+    path: '/manage/room-types',
+    name: 'manage-room-types',
+    component: () => import('@/views/manage/ManageRoomTypesView.vue'),
+    meta: { role: 'Manager', title: 'Room types' },
+  },
+  {
     path: '/manage/amenities',
     name: 'manage-amenities',
     component: () => import('@/views/manage/ManageAmenitiesView.vue'),
