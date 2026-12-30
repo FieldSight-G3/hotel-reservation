@@ -19,7 +19,7 @@ function search(stay) {
   <div class="home mx-auto">
     <section class="text-center py-8" aria-labelledby="home-heading">
       <h1 id="home-heading" class="text-h3 mb-2">Willow</h1>
-      <p class="text-h6 text-medium-emphasis">Quiet rooms under the willows. Find yours.</p>
+      <p class="text-h6 text-medium-emphasis">Merge work and rest. No conflicts.</p>
     </section>
 
     <v-card class="pa-2" elevation="4" data-test="home-search">
