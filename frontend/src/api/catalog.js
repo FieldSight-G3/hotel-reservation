@@ -1,9 +1,19 @@
 /**
- * Room catalog API calls for the Manage screens. The contract is in `docs/rooms-api.md`.
+ * Room catalog API calls. The contract is in `docs/rooms-api.md`.
  * Anyone may read; only Managers and Admins may change anything.
  * @module api/catalog
  */
 import { apiFetch } from '@/api/client'
+
+/**
+ * One room type.
+ * @param {number | string} id The room type.
+ * @returns {Promise<{id: number, name: string, description: string, max_guests: number,
+ *   nightly_price: string, amenities: string[]}>} The room type.
+ */
+export function fetchRoomType(id) {
+  return apiFetch(`/api/room-types/${id}/`)
+}
 
 /**
  * All amenities, sorted by name.

@@ -1,8 +1,15 @@
 /**
- * Booking pages. The first steps work signed out; holding a room needs an account.
+ * Room and booking pages. A room's page and the first booking steps work signed
+ * out; holding a room needs an account.
  * @type {import('vue-router').RouteRecordRaw[]}
  */
 export const bookingRoutes = [
+  {
+    path: '/rooms/:id(\\d+)',
+    name: 'room-detail',
+    component: () => import('@/views/RoomDetailView.vue'),
+    meta: { title: 'Room details' },
+  },
   {
     path: '/book',
     name: 'booking',

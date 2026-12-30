@@ -1,11 +1,12 @@
 /**
- * Server data for the booking page, through TanStack Query.
+ * Server data for the booking and room pages, through TanStack Query.
  * @module composables/useBooking
  */
 import { computed, toValue } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 
 import { createHold, fetchAvailability, fetchHold, releaseHold } from '@/api/booking'
+import { fetchRoomType } from '@/api/catalog'
 
 /** How often availability reloads while a guest is looking, so manager changes show up. */
 export const AVAILABILITY_REFRESH_MS = 30_000
@@ -26,6 +27,19 @@ export function useAvailability(stay, enabled) {
     enabled: computed(() => toValue(enabled)),
     refetchInterval: AVAILABILITY_REFRESH_MS,
     refetchOnWindowFocus: true,
+  })
+}
+
+/**
+ * One room type, by id. Doesn't retry, so a missing room shows at once and the
+ * page offers "Try again" for the rest.
+ * @param {import('vue').MaybeRefOrGetter<string>} id The room type.
+ */
+export function useRoomType(id) {
+  return useQuery({
+    queryKey: computed(() => ['room-types', String(toValue(id))]),
+    queryFn: () => fetchRoomType(toValue(id)),
+    retry: false,
   })
 }
 
