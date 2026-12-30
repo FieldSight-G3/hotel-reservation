@@ -34,6 +34,15 @@ function firstString(value) {
   return typeof first === 'string' ? first : ''
 }
 
+/** A `YYYY-MM-DD` date that's on the calendar, or `''`. */
+function isoDate(value) {
+  const text = firstString(value)
+  if (!ISO_DATE.test(text)) return ''
+  // A day like February 30 parses but rolls over, so it has to read back the same.
+  const date = new Date(`${text}T00:00:00Z`)
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text) ? text : ''
+}
+
 function positiveInt(value) {
   const text = firstString(value)
   return /^\d+$/.test(text) && Number(text) > 0 ? Number(text) : null
@@ -45,12 +54,10 @@ function positiveInt(value) {
  * @returns {Draft} The draft.
  */
 export function readDraft(query) {
-  const checkIn = firstString(query.check_in)
-  const checkOut = firstString(query.check_out)
   const guests = positiveInt(query.guests)
   return {
-    checkIn: ISO_DATE.test(checkIn) ? checkIn : '',
-    checkOut: ISO_DATE.test(checkOut) ? checkOut : '',
+    checkIn: isoDate(query.check_in),
+    checkOut: isoDate(query.check_out),
     guests: guests && guests <= MAX_GUESTS ? guests : 1,
     roomTypeId: positiveInt(query.room_type),
   }

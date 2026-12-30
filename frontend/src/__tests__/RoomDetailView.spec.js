@@ -187,7 +187,8 @@ describe('RoomDetailView', () => {
     it.each([
       ['past', addDays(hotelToday(), -1), 'Check-in must be today or later.'],
       ['malformed', 'soon', 'Choose a check-in date.'],
-    ])('keeps a %s check-in out', async (_, checkIn, message) => {
+      ['impossible', '2027-13-45', 'Choose a check-in date.'],
+    ])('keeps a check-in out: %s', async (_, checkIn, message) => {
       const api = mockStay()
       await mountRoom({ query: { ...STAY, check_in: checkIn } })
       expect(wrapper.text()).toContain(message)

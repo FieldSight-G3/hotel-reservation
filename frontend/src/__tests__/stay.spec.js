@@ -32,6 +32,15 @@ describe('readDraft', () => {
   })
 })
 
+describe('readDraft with dates not on the calendar', () => {
+  it.each(['2027-13-45', '2027-02-30'])('ignores %s', (date) => {
+    expect(readDraft({ check_in: date, check_out: date })).toMatchObject({
+      checkIn: '',
+      checkOut: '',
+    })
+  })
+})
+
 describe('draftQuery', () => {
   it('round-trips through readDraft', () => {
     const draft = stay({ roomTypeId: 3 })
