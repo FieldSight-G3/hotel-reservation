@@ -79,17 +79,17 @@ async function showCancelled(cancellation) {
   padding: 0.5rem 1rem;
   border: 1px solid #d0d5dd;
   border-radius: 6px;
-  background: white;
   cursor: pointer;
 }
 .tabs button[aria-pressed='true'] {
-  background: #1d2939;
-  color: white;
+  background: rgb(var(--v-theme-primary));
+  color: rgb(var(--v-theme-on-primary));
 }
 .cancelled {
   padding: 0.75rem 1rem;
   border-radius: 6px;
-  background: #dcfae6;
+  background: rgb(var(--v-theme-success));
+  color: rgb(var(--v-theme-on-success));
 }
 .reservation-list {
   list-style: none;

@@ -76,6 +76,11 @@ async function signOut() {
             <v-list-item :subtitle="session.role" :title="session.user.email" />
             <v-divider />
             <v-list-item
+              prepend-icon="mdi-calendar-check"
+              title="My reservations"
+              :to="{ name: 'my-reservations' }"
+            />
+            <v-list-item
               prepend-icon="mdi-account-outline"
               title="My profile"
               :to="{ name: 'profile' }"
