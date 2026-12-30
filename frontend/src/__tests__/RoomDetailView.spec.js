@@ -23,8 +23,9 @@ const GARDEN_QUEEN = {
 }
 
 const STAY = { check_in: CHECK_IN, check_out: CHECK_OUT, guests: '2' }
-const availability = (guests = 2) =>
-  `GET /api/availability/?check_in=${CHECK_IN}&check_out=${CHECK_OUT}&guests=${guests}`
+const LATER_CHECK_OUT = addDays(hotelToday(), 14)
+const availability = (guests = 2, checkOut = CHECK_OUT) =>
+  `GET /api/availability/?check_in=${CHECK_IN}&check_out=${checkOut}&guests=${guests}`
 const AVAILABILITY = availability()
 
 const OPTION = {
@@ -50,7 +51,7 @@ function mockStay(options = [OPTION], url = AVAILABILITY) {
 let wrapper
 let queryClient
 
-async function mountRoom({ query = {}, retry } = {}) {
+async function mountRoom({ query = {}, retry, from } = {}) {
   const pinia = createPinia()
   setActivePinia(pinia)
   const stub = { template: '<div />' }
@@ -62,6 +63,8 @@ async function mountRoom({ query = {}, retry } = {}) {
       { path: '/login', name: 'login', component: stub },
     ],
   })
+  // The page the guest came from, to check what the back button reaches.
+  if (from) await router.push(from)
   await router.push({ name: 'room-detail', params: { id: '1' }, query })
   await router.isReady()
   // Retries stay on by default: the room type query has to turn them off itself.
@@ -234,6 +237,109 @@ describe('RoomDetailView', () => {
       await mountRoom({ query: STAY })
       expect(wrapper.text()).toContain('$130.00 a night')
       expect(wrapper.text()).not.toContain('$120.00 a night')
+    })
+  })
+
+  describe('editing the stay', () => {
+    const find = (name) => wrapper.find(`[data-test="${name}"]`)
+    const setCheckOut = (value) => wrapper.find('[data-test="check-out"] input').setValue(value)
+    const check = async () => {
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+    }
+
+    it('hides the answer until the guest presses Check', async () => {
+      mockStay()
+      await mountRoom({ query: STAY })
+      expect(find('stay-edited').exists()).toBe(false)
+      await setCheckOut(LATER_CHECK_OUT)
+      expect(find('book-room').exists()).toBe(false)
+      expect(wrapper.find('[role="status"] [data-test="stay-edited"]').text()).toBe(
+        "Press Check to see if it's free for these dates.",
+      )
+    })
+
+    it('brings the answer back when the edit is undone', async () => {
+      mockStay()
+      await mountRoom({ query: STAY })
+      await setCheckOut(LATER_CHECK_OUT)
+      expect(find('book-room').exists()).toBe(false)
+      await setCheckOut(CHECK_OUT)
+      expect(find('book-room').exists()).toBe(true)
+      expect(find('stay-edited').exists()).toBe(false)
+    })
+
+    it('keeps the answer hidden when Check finds a problem', async () => {
+      const api = mockStay()
+      const { router } = await mountRoom({ query: STAY })
+      await setCheckOut(CHECK_IN)
+      await check()
+      expect(find('book-room').exists()).toBe(false)
+      expect(find('stay-edited').exists()).toBe(true)
+      expect(router.currentRoute.value.query).toEqual(STAY)
+      expect(api).toHaveBeenCalledTimes(2)
+    })
+
+    it('answers for the new stay after Check, never for the old one', async () => {
+      let answer
+      mockApi({
+        [ROOM_TYPE]: () => json(200, GARDEN_QUEEN),
+        [AVAILABILITY]: () => json(200, [OPTION]),
+        [availability(2, LATER_CHECK_OUT)]: () => new Promise((resolve) => (answer = resolve)),
+      })
+      const { router } = await mountRoom({ query: STAY })
+      await setCheckOut(LATER_CHECK_OUT)
+      expect(find('book-room').exists()).toBe(false)
+      await check()
+      expect(find('book-room').exists()).toBe(false)
+      expect(find('stay-edited').exists()).toBe(false)
+      answer(json(200, [{ ...OPTION, total: '480.00' }]))
+      await flushPromises()
+      expect(find('stay-available').text()).toContain('$480.00')
+      const target = router.resolve(find('book-room').attributes('href'))
+      expect(target.query).toEqual({
+        ...STAY,
+        check_out: LATER_CHECK_OUT,
+        room_type: '1',
+        step: 'review',
+      })
+    })
+
+    it('hides the answer when only the guest count changes', async () => {
+      mockStay()
+      await mountRoom({ query: STAY })
+      wrapper.findComponent({ name: 'VSelect' }).vm.$emit('update:modelValue', 1)
+      await flushPromises()
+      expect(find('book-room').exists()).toBe(false)
+      expect(find('stay-edited').exists()).toBe(true)
+    })
+
+    it('forgets the edit when the form is replaced for another room', async () => {
+      mockApi({
+        [ROOM_TYPE]: () => json(200, GARDEN_QUEEN),
+        'GET /api/room-types/2/': () => json(200, { ...GARDEN_QUEEN, id: 2 }),
+        [AVAILABILITY]: () => json(200, [OPTION, { ...OPTION, room_type_id: 2 }]),
+      })
+      const { router } = await mountRoom({ query: STAY })
+      await setCheckOut(LATER_CHECK_OUT)
+      await router.push({ name: 'room-detail', params: { id: '2' }, query: STAY })
+      await flushPromises()
+      expect(find('book-room').exists()).toBe(true)
+    })
+
+    it('replaces the history entry, so back leaves the page', async () => {
+      mockApi({
+        [ROOM_TYPE]: () => json(200, GARDEN_QUEEN),
+        [AVAILABILITY]: () => json(200, [OPTION]),
+        [availability(2, LATER_CHECK_OUT)]: () => json(200, [OPTION]),
+      })
+      const { router } = await mountRoom({ query: STAY, from: '/book' })
+      await setCheckOut(LATER_CHECK_OUT)
+      await check()
+      expect(router.currentRoute.value.query.check_out).toBe(LATER_CHECK_OUT)
+      router.back()
+      await flushPromises()
+      expect(router.currentRoute.value.name).toBe('booking')
     })
   })
 })

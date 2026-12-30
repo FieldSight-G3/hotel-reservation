@@ -1,8 +1,9 @@
 <script setup>
 /**
  * Check-in, check-out and guests, with the booking rules from `@/booking/stay`.
- * Used on the home page and as the booking page's first step. Emits `submit`
- * with `{checkIn, checkOut, guests}` only when the stay passes every rule.
+ * Used on the home page, the room page and as the booking page's first step.
+ * Emits `submit` with `{checkIn, checkOut, guests}` only when the stay passes
+ * every rule, and `update:edited` with whether the form differs from its props.
  */
 import { computed, reactive, ref, watch } from 'vue'
 
@@ -22,7 +23,7 @@ const props = defineProps({
   submitLabel: { type: String, default: 'See rooms' },
 })
 
-const emit = defineEmits(['submit'])
+const emit = defineEmits(['submit', 'update:edited'])
 
 const today = hotelToday()
 const guestChoices = Array.from({ length: MAX_GUESTS }, (_, index) => index + 1)
@@ -33,6 +34,16 @@ watch(
   ([checkIn, checkOut, guests]) => Object.assign(form, { checkIn, checkOut, guests }),
   { immediate: true },
 )
+
+/** Compares values, so undoing an edit counts as not edited. */
+const edited = computed(
+  () =>
+    form.checkIn !== props.checkIn ||
+    form.checkOut !== props.checkOut ||
+    Number(form.guests) !== props.guests,
+)
+// Immediate, so a parent hears `false` from a form that replaces an edited one.
+watch(edited, (value) => emit('update:edited', value), { immediate: true })
 
 const touched = ref(props.showErrors)
 const errors = computed(() =>

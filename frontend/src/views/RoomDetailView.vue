@@ -6,7 +6,7 @@
  * The page works signed out and without dates. The booking page's stay and
  * filters stay in the URL query, so the link back to the rooms keeps them.
  */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import FormAlerts from '@/components/FormAlerts.vue'
@@ -33,6 +33,10 @@ const filters = computed(() => readFilters(route.query))
 const stayValid = computed(() => isStayValid(draft.value, today))
 /** A stay from a link shows its problems straight away. */
 const showStayErrors = computed(() => Boolean(route.query.check_in || route.query.check_out))
+
+/** The form differs from the stay in the URL, so the answer isn't for it. */
+const edited = ref(false)
+const showAnswer = computed(() => stayValid.value && !edited.value)
 
 const availability = useAvailability(draft, stayValid)
 /** This room in the availability answer; missing once it's no longer offered. */
@@ -111,6 +115,7 @@ const backToRooms = computed(() => ({
       </p>
 
       <StaySearchForm
+        v-model:edited="edited"
         :check-in="draft.checkIn"
         :check-out="draft.checkOut"
         :guests="draft.guests"
@@ -119,7 +124,7 @@ const backToRooms = computed(() => ({
         @submit="checkStay"
       />
 
-      <template v-if="stayValid">
+      <template v-if="showAnswer">
         <v-skeleton-loader v-if="availability.isPending.value" type="actions" />
         <template v-else-if="availability.isError.value">
           <FormAlerts :messages="availabilityErrors" />
@@ -131,7 +136,10 @@ const backToRooms = computed(() => ({
 
       <!-- Always rendered, so screen readers hear the answer when it arrives. -->
       <div role="status">
-        <template v-if="stayValid && availability.isSuccess.value">
+        <p v-if="stayValid && edited" class="text-medium-emphasis" data-test="stay-edited">
+          Press Check to see if it's free for these dates.
+        </p>
+        <template v-else-if="showAnswer && availability.isSuccess.value">
           <div
             v-if="option?.available"
             class="d-flex flex-wrap align-center ga-3"
