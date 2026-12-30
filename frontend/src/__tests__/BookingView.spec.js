@@ -110,7 +110,7 @@ describe('BookingView', () => {
     expect(wrapper.text()).toContain('Check-in must be today or later.')
   })
 
-  it('lists room types from the URL stay, and only free ones can be chosen', async () => {
+  it('lists room types from the URL stay, with the reason some are unavailable', async () => {
     const api = mockApi({ [AVAILABILITY]: () => json(200, OPTIONS) })
     await mountBooking({ query: { ...STAY, step: 'room' } })
     expect(api).toHaveBeenCalledTimes(1)
@@ -118,8 +118,6 @@ describe('BookingView', () => {
     const cards = wrapper.findAll('[data-test="room-option"]')
     expect(cards).toHaveLength(3)
     expect(cards[0].find('[data-test="room-total"]').text()).toContain('$360.00')
-    expect(cards[0].find('[data-test="choose-room"]').attributes('disabled')).toBeUndefined()
-    expect(cards[1].find('[data-test="choose-room"]').attributes('disabled')).toBeDefined()
     expect(cards[1].text()).toContain('Fully booked for these dates')
     expect(cards[2].text()).toContain('Sleeps at most 1 guest')
     expect(cards[2].text()).not.toContain('1 guests')
@@ -130,6 +128,8 @@ describe('BookingView', () => {
     const { router } = await mountBooking({ query: { ...STAY, step: 'room' } })
     const links = () => wrapper.findAll('[data-test="room-details"]')
     expect(links()).toHaveLength(3)
+    // Details is the only action on a card: guests book from the room's page.
+    expect(wrapper.findAll('[data-test="room-option"] .v-btn')).toHaveLength(3)
     expect(links()[0].attributes('aria-label')).toBe('View details of Garden Queen')
 
     await router.push({ name: 'booking', query: { ...STAY, step: 'room', amenity: 'Wi-Fi' } })
@@ -211,23 +211,19 @@ describe('BookingView', () => {
     it('keeps the filters when moving between steps', async () => {
       mockApi({ [AVAILABILITY]: () => json(200, OPTIONS) })
       const { router } = await mountBooking({ query: { ...STAY, step: 'room', amenity: 'Wi-Fi' } })
-      await wrapper.find('[data-test="choose-room"]').trigger('click')
+      await wrapper.find('[data-test="change-stay"]').trigger('click')
       await flushPromises()
       expect(router.currentRoute.value.query).toEqual({
         ...STAY,
-        room_type: '1',
-        step: 'review',
+        step: 'stay',
         amenity: ['Wi-Fi'],
       })
     })
   })
 
-  it('moves to review with the chosen room type and its total', async () => {
+  it('reviews the room type from the URL with its total', async () => {
     mockApi({ [AVAILABILITY]: () => json(200, OPTIONS) })
-    const { router } = await mountBooking({ query: { ...STAY, step: 'room' } })
-    await wrapper.find('[data-test="choose-room"]').trigger('click')
-    await flushPromises()
-    expect(router.currentRoute.value.query).toEqual({ ...STAY, room_type: '1', step: 'review' })
+    await mountBooking({ query: { ...STAY, room_type: '1', step: 'review' } })
     expect(wrapper.find('[data-test="review-total"]').text()).toBe('$360.00')
   })
 

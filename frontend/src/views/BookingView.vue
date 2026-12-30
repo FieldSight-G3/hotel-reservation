@@ -104,11 +104,6 @@ function detailsTo(option) {
   }
 }
 
-function chooseRoom(option) {
-  notice.value = ''
-  goTo('review', { roomTypeId: option.room_type_id })
-}
-
 // Step 3: review and hold.
 const chosen = computed(() =>
   options.value.find((option) => option.room_type_id === draft.value.roomTypeId),
@@ -285,9 +280,7 @@ function reserve() {
                 :option="option"
                 :nights="nights"
                 :guests="draft.guests"
-                :selected="option.room_type_id === draft.roomTypeId"
                 :details-to="detailsTo(option)"
-                @choose="chooseRoom"
               />
             </v-col>
           </v-row>

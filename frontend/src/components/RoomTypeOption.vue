@@ -1,8 +1,7 @@
 <script setup>
 /**
- * One room type in the booking results: what it offers, what the stay costs,
- * a link to its details, and a Choose button, or why it can't be booked for
- * this stay.
+ * One room type in the booking results: what it offers, what the stay costs or
+ * why it can't be booked, and a button to its detail page, where guests book it.
  */
 import { computed } from 'vue'
 
@@ -16,13 +15,9 @@ const props = defineProps({
   nights: { type: Number, required: true },
   /** Guests in the stay. */
   guests: { type: Number, required: true },
-  /** Whether this is the room type already chosen. */
-  selected: { type: Boolean, default: false },
   /** Route location of this room type's detail page. */
   detailsTo: { type: Object, required: true },
 })
-
-defineEmits(['choose'])
 
 const titleId = computed(() => `room-type-${props.option.room_type_id}`)
 </script>
@@ -30,7 +25,6 @@ const titleId = computed(() => `room-type-${props.option.room_type_id}`)
 <template>
   <v-card
     :aria-labelledby="titleId"
-    :color="selected ? 'surface-variant' : undefined"
     :variant="option.available ? 'elevated' : 'outlined'"
     class="h-100 d-flex flex-column"
     data-test="room-option"
@@ -74,22 +68,12 @@ const titleId = computed(() => `room-type-${props.option.room_type_id}`)
       <v-btn
         :to="detailsTo"
         :aria-label="`View details of ${option.room_type_name}`"
-        variant="text"
+        :variant="option.available ? 'flat' : 'outlined'"
+        color="primary"
         data-test="room-details"
       >
         View details
       </v-btn>
-      <v-btn
-        v-if="option.available"
-        :aria-label="`Choose ${option.room_type_name}`"
-        :variant="selected ? 'tonal' : 'flat'"
-        color="primary"
-        data-test="choose-room"
-        @click="$emit('choose', option)"
-      >
-        {{ selected ? 'Chosen' : 'Choose' }}
-      </v-btn>
-      <v-btn v-else disabled variant="text" data-test="choose-room">Not available</v-btn>
     </v-card-actions>
   </v-card>
 </template>
