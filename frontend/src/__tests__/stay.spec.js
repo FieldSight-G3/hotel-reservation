@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import { currentStep, draftQuery, earliestCheckOut, readDraft, stayErrors } from '@/booking/stay'
+import {
+  currentStep,
+  draftQuery,
+  earliestCheckOut,
+  readDraft,
+  stayErrors,
+  unavailableReason,
+} from '@/booking/stay'
 
 const TODAY = '2027-01-10'
 const stay = (overrides = {}) => ({
@@ -79,5 +86,15 @@ describe('earliestCheckOut', () => {
   it('is the day after check-in, or tomorrow', () => {
     expect(earliestCheckOut('2027-01-31', TODAY)).toBe('2027-02-01')
     expect(earliestCheckOut('', TODAY)).toBe('2027-01-11')
+  })
+})
+
+describe('unavailableReason', () => {
+  it('says when the room is too small', () => {
+    expect(unavailableReason({ max_guests: 1 }, 2)).toBe('Sleeps at most 1 guest')
+  })
+
+  it('otherwise says the room is taken', () => {
+    expect(unavailableReason({ max_guests: 2 }, 2)).toBe('Fully booked for these dates')
   })
 })

@@ -7,7 +7,7 @@
  * The rules match `docs/booking-api.md`; the server checks them again.
  * @module booking/stay
  */
-import { addDays, hotelToday } from '@/utils/format'
+import { addDays, hotelToday, plural } from '@/utils/format'
 
 /**
  * Most guests the picker offers. Not a booking rule: the server only checks
@@ -102,6 +102,18 @@ export function stayErrors(draft, today = hotelToday()) {
  */
 export function isStayValid(draft, today) {
   return Object.keys(stayErrors(draft, today)).length === 0
+}
+
+/**
+ * Why a room type can't be booked for a stay.
+ * @param {{max_guests: number}} option An unavailable room type from `GET /api/availability/`.
+ * @param {number} guests Guests in the stay.
+ * @returns {string} The reason, for the guest.
+ */
+export function unavailableReason(option, guests) {
+  return guests > option.max_guests
+    ? `Sleeps at most ${plural(option.max_guests, 'guest')}`
+    : 'Fully booked for these dates'
 }
 
 /**

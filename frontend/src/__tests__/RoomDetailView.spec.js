@@ -22,10 +22,35 @@ const GARDEN_QUEEN = {
   amenities: ['Wi-Fi'],
 }
 
+const STAY = { check_in: CHECK_IN, check_out: CHECK_OUT, guests: '2' }
+const availability = (guests = 2) =>
+  `GET /api/availability/?check_in=${CHECK_IN}&check_out=${CHECK_OUT}&guests=${guests}`
+const AVAILABILITY = availability()
+
+const OPTION = {
+  room_type_id: 1,
+  room_type_name: 'Garden Queen',
+  description: 'A quiet room by the garden.',
+  max_guests: 2,
+  nightly_price: '120.00',
+  amenities: ['Wi-Fi'],
+  available: true,
+  total: '360.00',
+}
+const BOOKED = { ...OPTION, available: false, total: null }
+
+/** Mock the room type, and an availability answer for the two-guest stay. */
+function mockStay(options = [OPTION], url = AVAILABILITY) {
+  return mockApi({
+    [ROOM_TYPE]: () => json(200, GARDEN_QUEEN),
+    [url]: () => json(200, options),
+  })
+}
+
 let wrapper
 let queryClient
 
-async function mountRoom({ query = {} } = {}) {
+async function mountRoom({ query = {}, retry } = {}) {
   const pinia = createPinia()
   setActivePinia(pinia)
   const stub = { template: '<div />' }
@@ -39,8 +64,10 @@ async function mountRoom({ query = {} } = {}) {
   })
   await router.push({ name: 'room-detail', params: { id: '1' }, query })
   await router.isReady()
-  // No `retry: false` here: the page's own query has to turn retries off.
-  queryClient = new QueryClient()
+  // Retries stay on by default: the room type query has to turn them off itself.
+  queryClient = new QueryClient(
+    retry === undefined ? undefined : { defaultOptions: { queries: { retry } } },
+  )
   wrapper = mount(RoomDetailView, {
     global: { plugins: [pinia, router, [VueQueryPlugin, { queryClient }], createVuetify()] },
   })
@@ -98,12 +125,114 @@ describe('RoomDetailView', () => {
   })
 
   it('goes back to the rooms with the stay and filters', async () => {
-    mockApi({ [ROOM_TYPE]: () => json(200, GARDEN_QUEEN) })
-    const query = { check_in: CHECK_IN, check_out: CHECK_OUT, guests: '2', amenity: 'Wi-Fi' }
+    mockStay()
+    const query = { ...STAY, amenity: 'Wi-Fi' }
     const { router } = await mountRoom({ query })
     const href = wrapper.find('[data-test="back-to-rooms"]').attributes('href')
     const target = router.resolve(href)
     expect(target.name).toBe('booking')
     expect(target.query).toEqual({ ...query, step: 'room' })
+  })
+
+  describe('checking a stay', () => {
+    const find = (name) => wrapper.find(`[data-test="${name}"]`)
+
+    it('checks the stay from the form', async () => {
+      mockStay()
+      const { router } = await mountRoom()
+      expect(find('stay-available').exists()).toBe(false)
+      await wrapper.find('[data-test="check-in"] input').setValue(CHECK_IN)
+      await wrapper.find('[data-test="check-out"] input').setValue(CHECK_OUT)
+      wrapper.findComponent({ name: 'VSelect' }).vm.$emit('update:modelValue', 2)
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+      expect(router.currentRoute.value.query).toEqual(STAY)
+      expect(find('stay-available').text()).toContain('$360.00')
+      expect(find('stay-available').text()).toContain('3 nights')
+      expect(wrapper.find('[role="status"]').text()).toContain('$360.00')
+    })
+
+    it('books the room, going to review', async () => {
+      mockStay()
+      const query = { ...STAY, amenity: 'Wi-Fi' }
+      const { router } = await mountRoom({ query })
+      await find('book-room').trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.name).toBe('booking')
+      expect(router.currentRoute.value.query).toEqual({
+        ...query,
+        amenity: ['Wi-Fi'],
+        room_type: '1',
+        step: 'review',
+      })
+    })
+
+    it('says when it’s fully booked', async () => {
+      mockStay([BOOKED])
+      const { router } = await mountRoom({ query: STAY })
+      expect(find('stay-unavailable').text()).toContain('Fully booked for these dates')
+      expect(find('book-room').exists()).toBe(false)
+      expect(wrapper.find('[role="status"] [role="alert"]').exists()).toBe(false)
+      const target = router.resolve(find('other-rooms').attributes('href'))
+      expect(target.name).toBe('booking')
+      expect(target.query).toEqual({ ...STAY, step: 'room' })
+    })
+
+    it('says when it’s too small', async () => {
+      mockStay([BOOKED], availability(3))
+      await mountRoom({ query: { ...STAY, guests: '3' } })
+      expect(find('stay-unavailable').text()).toContain('Sleeps at most 2 guests')
+    })
+
+    it.each([
+      ['past', addDays(hotelToday(), -1), 'Check-in must be today or later.'],
+      ['malformed', 'soon', 'Choose a check-in date.'],
+    ])('keeps a %s check-in out', async (_, checkIn, message) => {
+      const api = mockStay()
+      await mountRoom({ query: { ...STAY, check_in: checkIn } })
+      expect(wrapper.text()).toContain(message)
+      expect(api).toHaveBeenCalledTimes(1)
+    })
+
+    it('offers another try when the check fails', async () => {
+      let calls = 0
+      mockApi({
+        [ROOM_TYPE]: () => json(200, GARDEN_QUEEN),
+        [AVAILABILITY]: () => (++calls === 1 ? json(500, {}) : json(200, [OPTION])),
+      })
+      await mountRoom({ query: STAY, retry: false })
+      expect(find('stay-available').exists()).toBe(false)
+      await find('retry-stay').trigger('click')
+      await flushPromises()
+      expect(find('stay-available').exists()).toBe(true)
+    })
+
+    it('drops “Available” when a later check fails', async () => {
+      let calls = 0
+      mockApi({
+        [ROOM_TYPE]: () => json(200, GARDEN_QUEEN),
+        [AVAILABILITY]: () => (++calls === 1 ? json(200, [OPTION]) : json(500, {})),
+      })
+      await mountRoom({ query: STAY, retry: false })
+      expect(find('stay-available').exists()).toBe(true)
+      await queryClient.refetchQueries({ queryKey: ['availability'] })
+      await flushPromises()
+      expect(find('stay-available').exists()).toBe(false)
+      expect(find('retry-stay').exists()).toBe(true)
+    })
+
+    it('says when the room is no longer offered', async () => {
+      mockStay([])
+      await mountRoom({ query: STAY })
+      expect(find('stay-unavailable').text()).toContain('This room is no longer offered')
+      expect(find('book-room').exists()).toBe(false)
+    })
+
+    it('shows the latest nightly price', async () => {
+      mockStay([{ ...OPTION, nightly_price: '130.00', total: '390.00' }])
+      await mountRoom({ query: STAY })
+      expect(wrapper.text()).toContain('$130.00 a night')
+      expect(wrapper.text()).not.toContain('$120.00 a night')
+    })
   })
 })

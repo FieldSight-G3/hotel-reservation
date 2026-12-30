@@ -5,6 +5,7 @@
  */
 import { computed } from 'vue'
 
+import { unavailableReason } from '@/booking/stay'
 import { formatMoney, plural } from '@/utils/format'
 
 const props = defineProps({
@@ -20,11 +21,6 @@ const props = defineProps({
 
 defineEmits(['choose'])
 
-const unavailableReason = computed(() =>
-  props.guests > props.option.max_guests
-    ? `Sleeps at most ${plural(props.option.max_guests, 'guest')}`
-    : 'Fully booked for these dates',
-)
 const titleId = computed(() => `room-type-${props.option.room_type_id}`)
 </script>
 
@@ -68,7 +64,7 @@ const titleId = computed(() => `room-type-${props.option.room_type_id}`)
           <span class="text-body-2 text-medium-emphasis">for {{ plural(nights, 'night') }}</span>
         </div>
         <div v-else class="text-body-2 text-warning" data-test="room-unavailable-reason">
-          {{ unavailableReason }}
+          {{ unavailableReason(option, guests) }}
         </div>
       </div>
       <v-spacer />
