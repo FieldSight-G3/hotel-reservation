@@ -5,6 +5,7 @@ import HomeView from '@/views/HomeView.vue'
 import { useSessionStore } from '@/stores/session'
 import { bookingRoutes } from './bookingRoutes'
 import { createAuthGuard } from './guards'
+import { manageRoutes } from './manageRoutes'
 
 /**
  * App routes. Protect a page with `meta: { requiresAuth: true }` or
@@ -51,6 +52,7 @@ export const routes = [
     meta: { title: 'No access' },
   },
   ...reservationRoutes,
+  ...manageRoutes,
   {
     path: '/:pathMatch(.*)*',
     name: 'not-found',

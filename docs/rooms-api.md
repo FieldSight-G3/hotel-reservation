@@ -8,6 +8,9 @@ with two places.
 Whether a room is free for given dates is a separate endpoint, `GET /api/availability/`
 (`docs/booking-api.md`).
 
+The Hotel Manager screens for this API live under `/manage/` in the frontend (#10). So far:
+`/manage/amenities` (`ManageAmenitiesView.vue`), reached from the "Manage" link in the top bar.
+
 ## Endpoints
 
 | Endpoint | Methods | Signed out / Guest | Manager, Admin |
