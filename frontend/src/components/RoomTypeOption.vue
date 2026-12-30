@@ -1,7 +1,8 @@
 <script setup>
 /**
  * One room type in the booking results: what it offers, what the stay costs,
- * and a Choose button, or why it can't be booked for this stay.
+ * a link to its details, and a Choose button, or why it can't be booked for
+ * this stay.
  */
 import { computed } from 'vue'
 
@@ -17,6 +18,8 @@ const props = defineProps({
   guests: { type: Number, required: true },
   /** Whether this is the room type already chosen. */
   selected: { type: Boolean, default: false },
+  /** Route location of this room type's detail page. */
+  detailsTo: { type: Object, required: true },
 })
 
 defineEmits(['choose'])
@@ -68,6 +71,14 @@ const titleId = computed(() => `room-type-${props.option.room_type_id}`)
         </div>
       </div>
       <v-spacer />
+      <v-btn
+        :to="detailsTo"
+        :aria-label="`View details of ${option.room_type_name}`"
+        variant="text"
+        data-test="room-details"
+      >
+        View details
+      </v-btn>
       <v-btn
         v-if="option.available"
         :aria-label="`Choose ${option.room_type_name}`"

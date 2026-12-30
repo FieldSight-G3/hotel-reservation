@@ -63,6 +63,7 @@ async function mountBooking({ query = {}, signedIn = false } = {}) {
       { path: '/book', name: 'booking', component: BookingView },
       { path: '/book/hold/:id', name: 'booking-hold', component: stub },
       { path: '/login', name: 'login', component: stub },
+      { path: '/rooms/:id', name: 'room-detail', component: stub },
     ],
   })
   await router.push({ name: 'booking', query })
@@ -122,6 +123,21 @@ describe('BookingView', () => {
     expect(cards[1].text()).toContain('Fully booked for these dates')
     expect(cards[2].text()).toContain('Sleeps at most 1 guest')
     expect(cards[2].text()).not.toContain('1 guests')
+  })
+
+  it('links every room to its details, keeping the stay and filters', async () => {
+    mockApi({ [AVAILABILITY]: () => json(200, OPTIONS) })
+    const { router } = await mountBooking({ query: { ...STAY, step: 'room' } })
+    const links = () => wrapper.findAll('[data-test="room-details"]')
+    expect(links()).toHaveLength(3)
+    expect(links()[0].attributes('aria-label')).toBe('View details of Garden Queen')
+
+    await router.push({ name: 'booking', query: { ...STAY, step: 'room', amenity: 'Wi-Fi' } })
+    await flushPromises()
+    const target = router.resolve(links()[0].attributes('href'))
+    expect(target.name).toBe('room-detail')
+    expect(target.params.id).toBe('1')
+    expect(target.query).toEqual({ ...STAY, amenity: 'Wi-Fi' })
   })
 
   it('says so when nothing is free', async () => {

@@ -53,8 +53,12 @@ abandoned checkout never hides a free room. Built in `backend/apps/booking/views
 |---|---|---|
 | `validation_error` | 400 | Missing or bad dates or guest count. |
 
-Price, room type and amenity filters for the separate search page (#11) are added to this endpoint
-later as extra query parameters. The booking page doesn't send them.
+The price, amenity and availability filters (#11) run in the page over this answer, so the endpoint
+takes no filter parameters.
+
+The room detail page (`/rooms/:id`, #11) loads the room type from `GET /api/room-types/{id}/`, open
+to anyone. Once the URL has a valid stay, it also calls this endpoint and picks its room type out of
+the answer.
 
 ## `POST /api/reservations/` (#12)
 

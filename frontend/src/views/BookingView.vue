@@ -95,6 +95,15 @@ const availabilityErrors = computed(() =>
   availability.isError.value ? toFormErrors(availability.error.value).general : [],
 )
 
+/** The room type's own page, carrying the stay and filters. */
+function detailsTo(option) {
+  return {
+    name: 'room-detail',
+    params: { id: String(option.room_type_id) },
+    query: { ...draftQuery(draft.value), ...filterQuery(filters.value) },
+  }
+}
+
 function chooseRoom(option) {
   notice.value = ''
   goTo('review', { roomTypeId: option.room_type_id })
@@ -277,6 +286,7 @@ function reserve() {
                 :nights="nights"
                 :guests="draft.guests"
                 :selected="option.room_type_id === draft.roomTypeId"
+                :details-to="detailsTo(option)"
                 @choose="chooseRoom"
               />
             </v-col>
