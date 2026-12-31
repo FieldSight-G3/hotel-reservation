@@ -1,10 +1,11 @@
 <script setup>
 /**
- * Book a room in three steps: the stay, a room type, then review and hold.
+ * The rooms for a stay, then review and hold. Guests come from the home page's search, and can
+ * change the stay above the rooms. They pick a room on its own page, which leads to review.
  *
- * Every choice is kept in the URL query (see `@/booking/stay`), so the first
- * two steps work signed out, and a guest who signs in at the last step comes
- * back to it with nothing lost. Holding the room needs an account.
+ * Every choice is kept in the URL query (see `@/booking/stay`), so the rooms work signed out, and
+ * a guest who signs in at review comes back to it with nothing lost. Holding the room needs an
+ * account.
  */
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -22,7 +23,7 @@ import {
   priceRange,
   readFilters,
 } from '@/booking/filters'
-import { currentStep, draftQuery, readDraft } from '@/booking/stay'
+import { currentStep, draftQuery, isStayValid, readDraft } from '@/booking/stay'
 import { useAvailability, useCreateHold } from '@/composables/useBooking'
 import { useSessionStore } from '@/stores/session'
 import { toFormErrors } from '@/utils/errors'
@@ -35,20 +36,14 @@ const session = useSessionStore()
 const today = hotelToday()
 const draft = computed(() => readDraft(route.query))
 const step = computed(() => currentStep(route.query.step, draft.value, today))
+const stayValid = computed(() => isStayValid(draft.value, today))
 const nights = computed(() =>
   draft.value.checkIn && draft.value.checkOut
     ? countNights(draft.value.checkIn, draft.value.checkOut)
     : 0,
 )
 
-const steps = [
-  { value: 'stay', title: 'Your stay' },
-  { value: 'room', title: 'Choose a room' },
-  { value: 'review', title: 'Review and hold' },
-]
-const stepIndex = computed(() => steps.findIndex((item) => item.value === step.value))
-
-/** A message carried back to an earlier step, such as "that room was just taken". */
+/** A message carried back to the rooms, such as "that room was just taken". */
 const notice = ref('')
 
 /** Room filters, kept in the URL next to the draft so every step carries them. */
@@ -64,7 +59,7 @@ function goTo(nextStep, changes = {}) {
   })
 }
 
-// Step 1: the stay.
+// The rooms, with the stay's search above them.
 const showStayErrors = Boolean(route.query.check_in || route.query.check_out)
 
 function submitStay(stay) {
@@ -72,8 +67,7 @@ function submitStay(stay) {
   goTo('room', stay)
 }
 
-// Step 2: the room type.
-const availability = useAvailability(draft, () => step.value !== 'stay')
+const availability = useAvailability(draft, stayValid)
 const options = computed(() => availability.data.value ?? [])
 const anyAvailable = computed(() => options.value.some((option) => option.available))
 const shownOptions = computed(() => applyFilters(options.value, filters.value))
@@ -104,7 +98,7 @@ function detailsTo(option) {
   }
 }
 
-// Step 3: review and hold.
+// Review and hold.
 const chosen = computed(() =>
   options.value.find((option) => option.room_type_id === draft.value.roomTypeId),
 )
@@ -150,39 +144,27 @@ function reserve() {
 
 <template>
   <div class="booking mx-auto">
-    <h1 class="text-h4 mb-4">Book a room</h1>
+    <h1 class="text-headline-small mb-4">
+      {{ step === 'review' ? 'Review and hold' : 'Choose a room' }}
+    </h1>
 
-    <v-stepper :model-value="stepIndex" flat bg-color="transparent" class="mb-4">
-      <v-stepper-header>
-        <template v-for="(item, index) in steps" :key="item.value">
-          <v-divider v-if="index" />
-          <v-stepper-item
-            :value="index"
-            :title="item.title"
-            :complete="index < stepIndex"
-            :aria-current="index === stepIndex ? 'step' : undefined"
-            color="primary"
-          />
-        </template>
-      </v-stepper-header>
-    </v-stepper>
-
-    <!-- Step 1 -->
-    <v-card v-if="step === 'stay'" data-test="step-stay">
-      <v-card-title as="h2" class="text-h6">When are you staying?</v-card-title>
-      <v-card-text>
-        <StaySearchForm
-          :check-in="draft.checkIn"
-          :check-out="draft.checkOut"
-          :guests="draft.guests"
-          :show-errors="showStayErrors"
-          @submit="submitStay"
-        />
-      </v-card-text>
+    <v-card v-if="step === 'room'" class="px-4 pt-4 mb-4">
+      <StaySearchForm
+        :check-in="draft.checkIn"
+        :check-out="draft.checkOut"
+        :guests="draft.guests"
+        :show-errors="showStayErrors"
+        submit-label="Search rooms"
+        @submit="submitStay"
+      />
     </v-card>
 
-    <!-- Steps 2 and 3 share the stay summary. -->
+    <p v-if="!stayValid" class="text-medium-emphasis" data-test="pick-dates">
+      Pick your dates to see which rooms are free.
+    </p>
+
     <template v-else>
+      <!-- Names the stay the rooms or review are for, even while the search is being edited. -->
       <v-sheet
         class="d-flex flex-wrap align-center ga-2 pa-3 mb-4 rounded"
         color="surface-variant"
@@ -193,15 +175,15 @@ function reserve() {
           {{ formatDate(draft.checkIn) }} – {{ formatDate(draft.checkOut) }} ·
           {{ plural(nights, 'night') }} · {{ plural(draft.guests, 'guest') }}
         </span>
-        <v-spacer />
-        <v-btn variant="text" size="small" data-test="change-stay" @click="goTo('stay')">
-          Change
-        </v-btn>
+        <template v-if="step === 'review'">
+          <v-spacer />
+          <v-btn variant="text" size="small" data-test="change-stay" @click="goTo('room')">
+            Change
+          </v-btn>
+        </template>
       </v-sheet>
 
-      <!-- Step 2 -->
-      <section v-if="step === 'room'" data-test="step-room" aria-labelledby="room-heading">
-        <h2 id="room-heading" class="text-h6 mb-3">Choose a room</h2>
+      <section v-if="step === 'room'" data-test="step-room" aria-label="Rooms">
         <v-alert
           v-if="notice"
           type="warning"
@@ -233,9 +215,6 @@ function reserve() {
             data-test="no-rooms"
           >
             Nothing is free for these dates and guests. Try other dates or fewer guests.
-            <template #append>
-              <v-btn variant="text" @click="goTo('stay')">Change stay</v-btn>
-            </template>
           </v-alert>
 
           <RoomFilters
@@ -287,10 +266,7 @@ function reserve() {
         </template>
       </section>
 
-      <!-- Step 3 -->
-      <section v-else data-test="step-review" aria-labelledby="review-heading">
-        <h2 id="review-heading" class="text-h6 mb-3">Review and hold</h2>
-
+      <section v-else data-test="step-review" aria-label="Review">
         <v-skeleton-loader v-if="availability.isPending.value" type="article, actions" />
 
         <template v-else-if="availability.isError.value">
@@ -312,7 +288,7 @@ function reserve() {
 
         <v-card v-else>
           <v-card-item>
-            <v-card-title tag="h3" class="text-h6">{{ chosen.room_type_name }}</v-card-title>
+            <v-card-title tag="h2">{{ chosen.room_type_name }}</v-card-title>
             <v-card-subtitle>Sleeps up to {{ chosen.max_guests }}</v-card-subtitle>
           </v-card-item>
           <v-card-text>

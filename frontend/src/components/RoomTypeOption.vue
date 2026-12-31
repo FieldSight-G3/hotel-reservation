@@ -5,6 +5,7 @@
  */
 import { computed } from 'vue'
 
+import PhotoFlipper from '@/components/PhotoFlipper.vue'
 import { unavailableReason } from '@/booking/stay'
 import { formatMoney, plural } from '@/utils/format'
 
@@ -30,8 +31,10 @@ const titleId = computed(() => `room-type-${props.option.room_type_id}`)
     data-test="room-option"
     tag="article"
   >
+    <!-- A placeholder until the API sends room photos. -->
+    <PhotoFlipper :name="option.room_type_name" icon="mdi-bed-outline" />
     <v-card-item>
-      <v-card-title :id="titleId" tag="h3" class="text-h6 text-wrap">
+      <v-card-title :id="titleId" tag="h3" class="text-title-large text-wrap ma-0">
         {{ option.room_type_name }}
       </v-card-title>
       <v-card-subtitle>
@@ -40,8 +43,8 @@ const titleId = computed(() => `room-type-${props.option.room_type_id}`)
       </v-card-subtitle>
     </v-card-item>
 
-    <v-card-text class="flex-grow-1">
-      <p v-if="option.description" class="mb-3">{{ option.description }}</p>
+    <v-card-text class="flex-grow-1 pt-1">
+      <p v-if="option.description" class="mt-0 mb-3">{{ option.description }}</p>
       <div v-if="option.amenities?.length" class="d-flex flex-wrap ga-1" aria-label="Amenities">
         <v-chip v-for="amenity in option.amenities" :key="amenity" size="small" label>
           {{ amenity }}

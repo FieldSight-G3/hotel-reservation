@@ -91,7 +91,14 @@ function submit() {
         />
       </v-col>
       <v-col cols="12" sm="6" md="3">
-        <v-btn type="submit" color="primary" block height="56" data-test="see-rooms">
+        <v-btn
+          type="submit"
+          color="primary"
+          block
+          height="50"
+          class="mb-4 mb-sm-0"
+          data-test="see-rooms"
+        >
           {{ submitLabel }}
         </v-btn>
       </v-col>

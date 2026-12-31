@@ -83,11 +83,13 @@ describe('currentStep', () => {
     expect(currentStep('review', stay({ roomTypeId: 3 }), TODAY)).toBe('review')
   })
 
-  it('falls back to the first step with something missing', () => {
+  it('falls back to the rooms with something missing', () => {
     expect(currentStep('review', stay(), TODAY)).toBe('room')
-    expect(currentStep('room', stay({ checkIn: '2027-01-01' }), TODAY)).toBe('stay')
-    expect(currentStep('nonsense', stay(), TODAY)).toBe('stay')
-    expect(currentStep(undefined, stay(), TODAY)).toBe('stay')
+    expect(currentStep('review', stay({ roomTypeId: 3, checkIn: '2027-01-01' }), TODAY)).toBe(
+      'room',
+    )
+    expect(currentStep('stay', stay(), TODAY)).toBe('room')
+    expect(currentStep(undefined, stay(), TODAY)).toBe('room')
   })
 })
 

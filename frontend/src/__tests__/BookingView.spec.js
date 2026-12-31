@@ -83,15 +83,18 @@ describe('BookingView', () => {
     vi.unstubAllGlobals()
   })
 
-  it('starts at the stay step and explains what is missing', async () => {
+  it('asks for a stay without dates, and explains what is missing', async () => {
+    const api = mockApi({})
     await mountBooking()
-    expect(wrapper.find('[data-test="step-stay"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="pick-dates"]').exists()).toBe(true)
+    expect(wrapper.find('.v-skeleton-loader').exists()).toBe(false)
+    expect(api).not.toHaveBeenCalled()
     await wrapper.find('form').trigger('submit')
     expect(wrapper.text()).toContain('Choose a check-in date.')
     expect(wrapper.text()).toContain('Choose a check-out date.')
   })
 
-  it('puts the stay in the URL and moves to the room step', async () => {
+  it('puts the stay in the URL and shows its rooms', async () => {
     mockApi({ [AVAILABILITY]: () => json(200, OPTIONS) })
     const { router } = await mountBooking()
     await wrapper.find('[data-test="check-in"] input').setValue(CHECK_IN)
@@ -100,13 +103,42 @@ describe('BookingView', () => {
     await wrapper.find('form').trigger('submit')
     await flushPromises()
     expect(router.currentRoute.value.query).toEqual({ ...STAY, step: 'room' })
-    expect(wrapper.find('[data-test="step-room"]').exists()).toBe(true)
+    expect(wrapper.findAll('[data-test="room-option"]')).toHaveLength(3)
+    expect(wrapper.find('[data-test="pick-dates"]').exists()).toBe(false)
+  })
+
+  it('changes the stay above the results, keeping the filters', async () => {
+    const later = addDays(CHECK_OUT, 1)
+    mockApi({
+      [AVAILABILITY]: () => json(200, OPTIONS),
+      [AVAILABILITY.replace(CHECK_OUT, later)]: () => json(200, OPTIONS),
+    })
+    const { router } = await mountBooking({ query: { ...STAY, step: 'room', amenity: 'Wi-Fi' } })
+    expect(wrapper.find('[data-test="stay-summary"]').text()).toContain('3 nights')
+    await wrapper.find('[data-test="check-out"] input').setValue(later)
+    // The summary names the stay the results are for, not the unsent edit.
+    expect(wrapper.find('[data-test="stay-summary"]').text()).toContain('3 nights')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({
+      ...STAY,
+      check_out: later,
+      step: 'room',
+      amenity: ['Wi-Fi'],
+    })
+    expect(wrapper.find('[data-test="stay-summary"]').text()).toContain('4 nights')
+  })
+
+  it('opens old links to the stay step on the rooms', async () => {
+    mockApi({ [AVAILABILITY]: () => json(200, OPTIONS) })
+    await mountBooking({ query: { ...STAY, step: 'stay' } })
+    expect(wrapper.findAll('[data-test="room-option"]')).toHaveLength(3)
   })
 
   it('keeps a check-in in the past out', async () => {
     const yesterday = addDays(hotelToday(), -1)
     await mountBooking({ query: { ...STAY, check_in: yesterday, step: 'room' } })
-    expect(wrapper.find('[data-test="step-stay"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="pick-dates"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('Check-in must be today or later.')
   })
 
@@ -117,6 +149,7 @@ describe('BookingView', () => {
 
     const cards = wrapper.findAll('[data-test="room-option"]')
     expect(cards).toHaveLength(3)
+    expect(cards.every((card) => card.find('[data-test="photo-placeholder"]').exists())).toBe(true)
     expect(cards[0].find('[data-test="room-total"]').text()).toContain('$360.00')
     expect(cards[1].text()).toContain('Fully booked for these dates')
     expect(cards[2].text()).toContain('Sleeps at most 1 guest')
@@ -210,12 +243,15 @@ describe('BookingView', () => {
 
     it('keeps the filters when moving between steps', async () => {
       mockApi({ [AVAILABILITY]: () => json(200, OPTIONS) })
-      const { router } = await mountBooking({ query: { ...STAY, step: 'room', amenity: 'Wi-Fi' } })
+      const { router } = await mountBooking({
+        query: { ...STAY, room_type: '1', step: 'review', amenity: 'Wi-Fi' },
+      })
       await wrapper.find('[data-test="change-stay"]').trigger('click')
       await flushPromises()
       expect(router.currentRoute.value.query).toEqual({
         ...STAY,
-        step: 'stay',
+        room_type: '1',
+        step: 'room',
         amenity: ['Wi-Fi'],
       })
     })

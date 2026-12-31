@@ -15,9 +15,6 @@ import { addDays, hotelToday, plural } from '@/utils/format'
  */
 export const MAX_GUESTS = 10
 
-/** Booking steps, in order. */
-export const STEPS = ['stay', 'room', 'review']
-
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
 /**
@@ -124,18 +121,16 @@ export function unavailableReason(option, guests) {
 }
 
 /**
- * The step to show: the one asked for, moved back to the first step whose
- * earlier choices are missing.
+ * The step to show: review once there's a valid stay and a room type, otherwise the rooms, where
+ * the guest also picks the stay.
  * @param {unknown} requested The `step` query value.
  * @param {Draft} draft The draft.
  * @param {string} [today] Today at the hotel.
- * @returns {'stay' | 'room' | 'review'} The step.
+ * @returns {'room' | 'review'} The step.
  */
 export function currentStep(requested, draft, today) {
-  const wanted = STEPS.includes(firstString(requested)) ? firstString(requested) : 'stay'
-  if (wanted === 'stay' || !isStayValid(draft, today)) return 'stay'
-  if (wanted === 'review' && !draft.roomTypeId) return 'room'
-  return wanted
+  const ready = isStayValid(draft, today) && draft.roomTypeId
+  return firstString(requested) === 'review' && ready ? 'review' : 'room'
 }
 
 /**
