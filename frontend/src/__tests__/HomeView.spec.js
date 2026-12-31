@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { createVuetify } from 'vuetify'
 
+import { heroLogoVisible } from '@/composables/useHeroLogo'
 import HomeView from '@/views/HomeView.vue'
 import { addDays, hotelToday } from '@/utils/format'
 
@@ -24,31 +25,45 @@ async function mountHome() {
 }
 
 describe('HomeView', () => {
+  it('hides the banner logo from the start, and gives it back on leaving', async () => {
+    heroLogoVisible.value = false
+    const { wrapper } = await mountHome()
+    expect(heroLogoVisible.value).toBe(true)
+    wrapper.unmount()
+    expect(heroLogoVisible.value).toBe(false)
+  })
+
   it('says why to stay, one card per highlight', async () => {
     const { wrapper } = await mountHome()
     const cards = wrapper.findAll('[data-test="highlight"]')
     expect(cards.map((card) => card.find('h3').text())).toEqual([
       'Rooftop bar',
       'Swimming pool',
-      'Restaurant',
-      'Gym',
-      'Office space',
+      'The Willow Room',
+      'Force Push Gym',
+      'The Branch Office',
     ])
     expect(cards[0].text()).toContain('Push your last commit')
     // Photos alternate sides down the page.
     expect(cards.map((card) => card.classes('reversed'))).toEqual([false, true, false, true, false])
   })
 
-  it('flips through the restaurant photos, each with a description', async () => {
+  it.each([
+    ['Rooftop bar', 0, 3],
+    ['Swimming pool', 1, 3],
+    ['The Willow Room', 2, 3],
+    ['Force Push Gym', 3, 3],
+    ['The Branch Office', 4, 2],
+  ])('flips through the %s photos, each with a description', async (_title, index, count) => {
     const { wrapper } = await mountHome()
-    const card = wrapper.findAll('[data-test="highlight"]')[2]
-    expect(card.find('[data-test="photo-position"]').text()).toBe('1 of 3')
+    const card = wrapper.findAll('[data-test="highlight"]')[index]
+    expect(card.find('[data-test="photo-position"]').text()).toBe(`1 of ${count}`)
     const descriptions = new Set()
-    for (let photo = 0; photo < 3; photo += 1) {
+    for (let photo = 0; photo < count; photo += 1) {
       descriptions.add(card.find('img').attributes('alt'))
       await card.find('[data-test="next-photo"]').trigger('click')
     }
-    expect(descriptions.size).toBe(3)
+    expect(descriptions.size).toBe(count)
     expect(descriptions).not.toContain('')
   })
 

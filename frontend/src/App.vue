@@ -7,6 +7,7 @@ import { computed, ref } from 'vue'
 import { RouterView, useRouter } from 'vue-router'
 import { useQueryClient } from '@tanstack/vue-query'
 
+import { heroLogoVisible } from '@/composables/useHeroLogo'
 import { useSessionStore } from '@/stores/session'
 
 const session = useSessionStore()
@@ -20,7 +21,6 @@ const drawer = ref(false)
  */
 const links = [
   { title: 'Home', icon: 'mdi-home-outline', to: { name: 'home' } },
-  { title: 'Book a room', icon: 'mdi-calendar-check-outline', to: { name: 'booking' } },
   { title: 'My profile', icon: 'mdi-account-outline', to: { name: 'profile' }, auth: true },
   { title: 'Manage', icon: 'mdi-cog-outline', to: { name: 'manage-amenities' }, role: 'Manager' },
 ]
@@ -46,13 +46,20 @@ async function signOut() {
 
 <template>
   <v-app>
-    <v-app-bar color="surface" border="b" flat>
+    <v-app-bar
+      :color="heroLogoVisible ? 'transparent' : 'surface'"
+      :border="heroLogoVisible ? false : 'b'"
+      class="banner"
+      flat
+    >
       <v-app-bar-nav-icon class="d-md-none" aria-label="Open menu" @click="drawer = !drawer" />
       <v-app-bar-title>
         <router-link
           :to="{ name: 'home' }"
-          class="d-inline-flex align-center text-primary text-decoration-none font-weight-bold"
+          class="banner-logo d-inline-flex align-center text-primary text-decoration-none font-weight-bold"
+          :class="{ 'logo-hidden': heroLogoVisible }"
           aria-label="Willow home"
+          data-test="banner-logo"
         >
           <v-icon icon="mdi-leaf" size="small" class="mr-1" />
           Willow
@@ -114,3 +121,27 @@ async function signOut() {
     </v-main>
   </v-app>
 </template>
+
+<style scoped>
+.banner {
+  transition: background-color 0.2s;
+}
+.banner-logo {
+  transition:
+    opacity 0.2s,
+    visibility 0.2s;
+}
+/* Hidden from the keyboard and screen readers too, not only from sight. */
+.logo-hidden {
+  opacity: 0;
+  visibility: hidden;
+}
+</style>
+
+<style>
+/* Vuetify makes the date input a flex box, which leaves the calendar icon next to the date.
+   As a block, the date fills the field and the icon sits at its right edge. */
+.v-field input[type='date'] {
+  display: block;
+}
+</style>
