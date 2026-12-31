@@ -24,6 +24,34 @@ async function mountHome() {
 }
 
 describe('HomeView', () => {
+  it('says why to stay, one card per highlight', async () => {
+    const { wrapper } = await mountHome()
+    const cards = wrapper.findAll('[data-test="highlight"]')
+    expect(cards.map((card) => card.find('h3').text())).toEqual([
+      'Rooftop bar',
+      'Swimming pool',
+      'Restaurant',
+      'Gym',
+      'Office space',
+    ])
+    expect(cards[0].text()).toContain('Push your last commit')
+    // Photos alternate sides down the page.
+    expect(cards.map((card) => card.classes('reversed'))).toEqual([false, true, false, true, false])
+  })
+
+  it('flips through the restaurant photos, each with a description', async () => {
+    const { wrapper } = await mountHome()
+    const card = wrapper.findAll('[data-test="highlight"]')[2]
+    expect(card.find('[data-test="photo-position"]').text()).toBe('1 of 3')
+    const descriptions = new Set()
+    for (let photo = 0; photo < 3; photo += 1) {
+      descriptions.add(card.find('img').attributes('alt'))
+      await card.find('[data-test="next-photo"]').trigger('click')
+    }
+    expect(descriptions.size).toBe(3)
+    expect(descriptions).not.toContain('')
+  })
+
   it('searches straight to the room step with the stay in the URL', async () => {
     const { router, wrapper } = await mountHome()
     await wrapper.find('[data-test="check-in"] input').setValue(CHECK_IN)
