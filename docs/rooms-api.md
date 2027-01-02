@@ -9,7 +9,8 @@ Whether a room is free for given dates is a separate endpoint, `GET /api/availab
 (`docs/booking-api.md`).
 
 The Hotel Manager screens for this API live under `/manage/` in the frontend (#10). So far:
-`/manage/room-types` (`ManageRoomTypesView.vue`) and `/manage/amenities`
+`/manage/rooms` (`ManageRoomsView.vue`), `/manage/room-types` (`ManageRoomTypesView.vue`) and
+`/manage/amenities`
 (`ManageAmenitiesView.vue`), reached from the "Manage" link in the top bar and its tabs.
 
 ## Endpoints

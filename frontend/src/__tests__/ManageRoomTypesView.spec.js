@@ -49,6 +49,7 @@ async function mountView() {
       { path: '/', name: 'home', component: { template: '<div />' } },
       { path: '/manage/room-types', name: 'manage-room-types', component: ManageRoomTypesView },
       { path: '/manage/amenities', name: 'manage-amenities', component: { template: '<div />' } },
+      { path: '/manage/rooms', name: 'manage-rooms', component: { template: '<div />' } },
     ],
   })
   await router.push('/manage/room-types')

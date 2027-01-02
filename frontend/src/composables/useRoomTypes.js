@@ -30,7 +30,9 @@ export function useDeleteRoomType() {
   })
 }
 
+/** Rooms show their type's name, so they're reloaded with it. */
 function refreshRoomTypes(queryClient) {
   queryClient.invalidateQueries({ queryKey: ROOM_TYPES })
+  queryClient.invalidateQueries({ queryKey: ['rooms'] })
   queryClient.invalidateQueries({ queryKey: ['availability'] })
 }

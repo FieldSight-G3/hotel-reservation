@@ -86,3 +86,50 @@ export function updateRoomType(id, changes) {
 export function deleteRoomType(id) {
   return apiFetch(`/api/room-types/${id}/`, { method: 'DELETE' })
 }
+
+/**
+ * @typedef {object} Room
+ * @property {number} id
+ * @property {string} number For example "204".
+ * @property {number} floor
+ * @property {number} room_type The room type's id.
+ * @property {string} room_type_name Read only.
+ * @property {boolean} is_active Inactive rooms can't be booked.
+ */
+
+/**
+ * All rooms, inactive ones included for Managers, sorted by number.
+ * @returns {Promise<Room[]>} The rooms.
+ */
+export function fetchRooms() {
+  return apiFetch('/api/rooms/')
+}
+
+/**
+ * Add a room.
+ * @param {Pick<Room, 'number' | 'floor' | 'room_type' | 'is_active'>} room The new room.
+ * @returns {Promise<Room>} The saved room.
+ */
+export function createRoom(room) {
+  return apiFetch('/api/rooms/', { method: 'POST', body: JSON.stringify(room) })
+}
+
+/**
+ * Change a room. The API refuses a room type too small for a booked stay in it.
+ * @param {number} id The room.
+ * @param {Partial<Pick<Room, 'number' | 'floor' | 'room_type' | 'is_active'>>} changes The
+ *   fields to change.
+ * @returns {Promise<Room>} The saved room.
+ */
+export function updateRoom(id, changes) {
+  return apiFetch(`/api/rooms/${id}/`, { method: 'PATCH', body: JSON.stringify(changes) })
+}
+
+/**
+ * Delete a room. The API refuses (409 `in_use`) once it has reservations.
+ * @param {number} id The room.
+ * @returns {Promise<null>} Nothing.
+ */
+export function deleteRoom(id) {
+  return apiFetch(`/api/rooms/${id}/`, { method: 'DELETE' })
+}
