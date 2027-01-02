@@ -135,6 +135,46 @@ export function deleteRoom(id) {
 }
 
 /**
+ * @typedef {object} RoomImage
+ * @property {number} id
+ * @property {number} room The room's id.
+ * @property {string} url The photo's path on this site, for an `<img src>`.
+ * @property {string} alt_text What a screen reader says instead of the photo.
+ */
+
+/**
+ * A room's photos in upload order; the first is the cover.
+ * @param {number} roomId The room.
+ * @returns {Promise<RoomImage[]>} The photos.
+ */
+export function fetchRoomImages(roomId) {
+  return apiFetch(`/api/rooms/${roomId}/images/`)
+}
+
+/**
+ * Upload a photo of a room: JPEG, PNG or WebP, up to 5 MB.
+ * @param {number} roomId The room.
+ * @param {{file: File, altText: string}} photo The file and its description.
+ * @returns {Promise<RoomImage>} The saved photo.
+ */
+export function uploadRoomImage(roomId, { file, altText }) {
+  const body = new FormData()
+  body.append('image', file)
+  body.append('alt_text', altText)
+  return apiFetch(`/api/rooms/${roomId}/images/`, { method: 'POST', body })
+}
+
+/**
+ * Remove a photo of a room.
+ * @param {number} roomId The room.
+ * @param {number} imageId The photo.
+ * @returns {Promise<null>} Nothing.
+ */
+export function deleteRoomImage(roomId, imageId) {
+  return apiFetch(`/api/rooms/${roomId}/images/${imageId}/`, { method: 'DELETE' })
+}
+
+/**
  * @typedef {object} RoomBlock
  * @property {number} id
  * @property {number} room The room's id.

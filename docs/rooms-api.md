@@ -70,6 +70,36 @@ Filters on `GET /api/rooms/`: `?room_type=<id>`, `?floor=<n>`, and for Managers
 The first two come from the models' `clean()` checks. The database triggers enforce them anyway:
 if another request changes reservations in between, the save is refused with 409 `conflict`.
 
+## Room photos
+
+Managers add photos of each room, so guests can see what it looks like. Anyone can read them
+(a Guest or visitor only for active rooms, like the room itself); only Managers and Admins
+upload or remove them. The guest pages don't show them yet.
+
+| Endpoint | Method | What it does |
+|---|---|---|
+| `/api/rooms/{id}/images/` | GET | The room's photos in upload order. The first is the cover |
+| `/api/rooms/{id}/images/` | POST | Upload one, as `multipart/form-data`: `image` (the file) and `alt_text` |
+| `/api/rooms/{id}/images/{image_id}/` | DELETE | Remove a photo and its file. 404 if it's another room's |
+
+```json
+{ "id": 3, "room": 7, "url": "/api/media/rooms/bed.jpg", "alt_text": "Queen bed by the window" }
+```
+
+`url` is a path on the site; use it as an `<img src>`. `alt_text` is required (at most 150
+characters): it is what a screen reader says instead of the photo.
+
+| Uploading | Result |
+|---|---|
+| A file that isn't a picture, or not JPEG, PNG or WebP | 400 `validation_error` on `image` |
+| A photo over 5 MB | 400 `validation_error` on `image` |
+| No `alt_text` | 400 `validation_error` on `alt_text` |
+| An 11th photo for one room | 400 `validation_error`: "A room can have at most 10 photos. Remove one first." |
+
+Deleting a room deletes its photos and their files. Files are saved under `backend/media/`
+(git-ignored) and served by Django at `/api/media/` only while `DJANGO_DEBUG` is on; a deployment
+needs real file storage first.
+
 ## Room blocks
 
 A block closes one room for some dates, for example for repairs (ROOM-2c). Like a stay, it runs

@@ -5,6 +5,8 @@ The ``clean`` methods let a form show an error early; the database triggers are 
 
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 
 
 class Amenity(models.Model):
@@ -93,6 +95,29 @@ class Room(models.Model):
                     f"has a reservation for {largest.num_guests}."
                 }
             )
+
+
+class RoomImage(models.Model):
+    """A photo of a room, for guests to see what it looks like. The first one is the cover."""
+
+    room = models.ForeignKey(Room, on_delete=models.CASCADE, related_name="images")
+    image = models.ImageField(upload_to="rooms/")
+    #: Describes the photo for guests using a screen reader, for example "Queen bed by the window".
+    alt_text = models.CharField(max_length=150)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+    def __str__(self) -> str:
+        """Return the room and the photo's description."""
+        return f"{self.room}: {self.alt_text}"
+
+
+@receiver(post_delete, sender=RoomImage)
+def delete_image_file(sender, instance: RoomImage, **kwargs) -> None:
+    """Remove the photo's file when its record goes, including when its room is deleted."""
+    instance.image.delete(save=False)
 
 
 class RoomBlock(models.Model):

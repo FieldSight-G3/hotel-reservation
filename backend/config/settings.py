@@ -115,6 +115,12 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
+# Uploaded files, such as room photos. Under /api/ so the Vite dev proxy (and CloudFront) forward
+# them to Django like everything else. Django serves them itself only when DEBUG is on; a
+# deployment needs real file storage (for example S3) before photos work there.
+MEDIA_URL = "/api/media/"
+MEDIA_ROOT = BASE_DIR / "media"
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # CORS / CSRF for the Vite dev server (and the CloudFront domain in production).

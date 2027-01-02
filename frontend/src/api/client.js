@@ -42,7 +42,8 @@ export function getCookie(name) {
 export async function apiFetch(path, options = {}) {
   const method = (options.method ?? 'GET').toUpperCase()
   const headers = new Headers(options.headers)
-  if (options.body && !headers.has('Content-Type')) {
+  // A FormData body (a file upload) sets its own multipart Content-Type with the boundary.
+  if (options.body && !(options.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
   if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {

@@ -9,6 +9,7 @@ from django.db.models import ProtectedError
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 
 from apps.accounts.permissions import IsManager, IsManagerOrReadOnly
@@ -17,6 +18,7 @@ from apps.catalog.models import Amenity, Room, RoomType
 from apps.catalog.serializers import (
     AmenitySerializer,
     RoomBlockSerializer,
+    RoomImageSerializer,
     RoomSerializer,
     RoomTypeSerializer,
 )
@@ -134,4 +136,33 @@ class RoomViewSet(CatalogViewSet):
         """Remove one of the room's blocks, so it can be booked for those dates again."""
         room = self.get_object()
         get_object_or_404(room.blocks, pk=block_id).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(
+        detail=True,
+        methods=["get", "post"],
+        url_path="images",
+        parser_classes=[MultiPartParser, FormParser],
+        serializer_class=RoomImageSerializer,
+    )
+    def images(self, request, pk=None):
+        """List the room's photos, first (the cover) first, or upload one as a Manager."""
+        room = self.get_object()
+        if request.method == "GET":
+            return Response(RoomImageSerializer(room.images.all(), many=True).data)
+        serializer = RoomImageSerializer(data=request.data, context={"room": room})
+        serializer.is_valid(raise_exception=True)
+        serializer.save(room=room)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+    @action(
+        detail=True,
+        methods=["delete"],
+        url_path=r"images/(?P<image_id>\d+)",
+        serializer_class=RoomImageSerializer,
+    )
+    def remove_image(self, request, pk=None, image_id=None):
+        """Remove one of the room's photos and its file."""
+        room = self.get_object()
+        get_object_or_404(room.images, pk=image_id).delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
