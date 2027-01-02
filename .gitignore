@@ -12,6 +12,8 @@ __pycache__/
 .coverage
 htmlcov/
 staticfiles/
+# Uploaded files such as room photos (MEDIA_ROOT)
+backend/media/
 *.sqlite3
 
 # Node

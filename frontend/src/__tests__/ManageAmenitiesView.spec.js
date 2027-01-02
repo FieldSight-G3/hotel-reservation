@@ -29,7 +29,9 @@ async function mountView() {
     history: createMemoryHistory(),
     routes: [
       { path: '/', name: 'home', component: { template: '<div />' } },
-      { path: '/manage/amenities', component: ManageAmenitiesView },
+      { path: '/manage/amenities', name: 'manage-amenities', component: ManageAmenitiesView },
+      { path: '/manage/room-types', name: 'manage-room-types', component: { template: '<div />' } },
+      { path: '/manage/rooms', name: 'manage-rooms', component: { template: '<div />' } },
     ],
   })
   await router.push('/manage/amenities')

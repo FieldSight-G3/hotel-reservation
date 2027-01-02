@@ -6,13 +6,24 @@ Managers and Admins may change anything (``IsManagerOrReadOnly``).
 
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
+from django.shortcuts import get_object_or_404
 from rest_framework import serializers, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.response import Response
 
-from apps.accounts.permissions import IsManagerOrReadOnly
+from apps.accounts.permissions import IsManager, IsManagerOrReadOnly
 from apps.accounts.roles import Role, has_role
 from apps.catalog.models import Amenity, Room, RoomType
-from apps.catalog.serializers import AmenitySerializer, RoomSerializer, RoomTypeSerializer
+from apps.catalog.serializers import (
+    AmenitySerializer,
+    RoomBlockSerializer,
+    RoomImageSerializer,
+    RoomSerializer,
+    RoomTypeSerializer,
+)
 from apps.core.exceptions import ApiError
+from apps.reservations.hotel_time import hotel_today
 
 
 class CatalogViewSet(viewsets.ModelViewSet):
@@ -37,15 +48,16 @@ class CatalogViewSet(viewsets.ModelViewSet):
         except ProtectedError as error:
             raise ApiError("in_use", self.in_use_message, status.HTTP_409_CONFLICT) from error
 
-    def _save(self, serializer):
+    def _save(self, serializer, **fields):
         """Save, turning a database rule the serializer couldn't foresee into a 409.
 
         The serializer runs the model's checks first. A trigger can still refuse when another
-        request changed reservations in between, which is what this catches.
+        request changed reservations in between, which is what this catches. ``fields`` are set
+        on the saved object as well, such as the room a block belongs to.
         """
         try:
             with transaction.atomic():
-                serializer.save()
+                serializer.save(**fields)
         except IntegrityError as error:
             raise ApiError(
                 "conflict",
@@ -94,3 +106,63 @@ class RoomViewSet(CatalogViewSet):
                 raise serializers.ValidationError({field: ["Enter a whole number."]})
             rooms = rooms.filter(**{field: int(value)})
         return rooms
+
+    @action(
+        detail=True,
+        methods=["get", "post"],
+        url_path="blocks",
+        permission_classes=[IsManager],
+        serializer_class=RoomBlockSerializer,
+    )
+    def blocks(self, request, pk=None):
+        """List the room's current and upcoming blocks, or add one. Managers and Admins only."""
+        room = self.get_object()
+        if request.method == "GET":
+            upcoming = room.blocks.filter(end_date__gt=hotel_today())
+            return Response(RoomBlockSerializer(upcoming, many=True).data)
+        serializer = RoomBlockSerializer(data=request.data, context={"room": room})
+        serializer.is_valid(raise_exception=True)
+        self._save(serializer, room=room)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+    @action(
+        detail=True,
+        methods=["delete"],
+        url_path=r"blocks/(?P<block_id>\d+)",
+        permission_classes=[IsManager],
+        serializer_class=RoomBlockSerializer,
+    )
+    def remove_block(self, request, pk=None, block_id=None):
+        """Remove one of the room's blocks, so it can be booked for those dates again."""
+        room = self.get_object()
+        get_object_or_404(room.blocks, pk=block_id).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(
+        detail=True,
+        methods=["get", "post"],
+        url_path="images",
+        parser_classes=[MultiPartParser, FormParser],
+        serializer_class=RoomImageSerializer,
+    )
+    def images(self, request, pk=None):
+        """List the room's photos, first (the cover) first, or upload one as a Manager."""
+        room = self.get_object()
+        if request.method == "GET":
+            return Response(RoomImageSerializer(room.images.all(), many=True).data)
+        serializer = RoomImageSerializer(data=request.data, context={"room": room})
+        serializer.is_valid(raise_exception=True)
+        serializer.save(room=room)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+    @action(
+        detail=True,
+        methods=["delete"],
+        url_path=r"images/(?P<image_id>\d+)",
+        serializer_class=RoomImageSerializer,
+    )
+    def remove_image(self, request, pk=None, image_id=None):
+        """Remove one of the room's photos and its file."""
+        room = self.get_object()
+        get_object_or_404(room.images, pk=image_id).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)

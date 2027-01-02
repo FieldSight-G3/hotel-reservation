@@ -4,6 +4,8 @@ Everything the Vue app calls lives under ``/api/`` so one CloudFront
 behaviour (and the Vite dev proxy) can forward it to Django.
 """
 
+from django.conf import settings
+from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
@@ -30,6 +32,9 @@ urlpatterns = [
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
 ]
+
+# Uploaded files (room photos) in development. Does nothing when DEBUG is off.
+urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
 
 # JSON errors under /api/, Django's usual pages elsewhere (see apps.core.views).
 handler404 = "apps.core.views.not_found"

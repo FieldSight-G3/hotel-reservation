@@ -7,6 +7,7 @@ import { ref } from 'vue'
 
 import FormAlerts from '@/components/FormAlerts.vue'
 import AmenityDialog from '@/components/manage/AmenityDialog.vue'
+import ManageTabs from '@/components/manage/ManageTabs.vue'
 import { useAmenities, useDeleteAmenity } from '@/composables/useAmenities'
 import { toFormErrors } from '@/utils/errors'
 
@@ -61,6 +62,7 @@ function closeDelete() {
 <template>
   <div>
     <v-breadcrumbs :items="[{ title: 'Home', to: { name: 'home' } }, { title: 'Amenities' }]" />
+    <ManageTabs />
     <div class="d-flex flex-wrap align-center ga-2 mb-4">
       <h1 class="text-h4 mr-auto">Amenities</h1>
       <v-btn color="primary" prepend-icon="mdi-plus" data-test="add-amenity" @click="openAdd">
