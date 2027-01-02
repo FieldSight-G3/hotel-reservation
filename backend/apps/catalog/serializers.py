@@ -3,7 +3,8 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
-from apps.catalog.models import Amenity, Room, RoomType
+from apps.catalog.models import Amenity, Room, RoomBlock, RoomType
+from apps.reservations.hotel_time import hotel_today
 
 
 class ModelCleanMixin:
@@ -55,6 +56,45 @@ class RoomTypeSerializer(ModelCleanMixin, serializers.ModelSerializer):
     class Meta:
         model = RoomType
         fields = ["id", "name", "description", "max_guests", "nightly_price", "amenities"]
+
+
+class RoomBlockSerializer(serializers.ModelSerializer):
+    """A period when a room can't be booked. The room comes from the URL, not the body.
+
+    Pass the room as ``context["room"]``. A block must end after it starts, start today or later,
+    and not overlap another block of the room or a held or confirmed reservation in it.
+    """
+
+    reason = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
+
+    class Meta:
+        model = RoomBlock
+        fields = ["id", "room", "start_date", "end_date", "reason"]
+        read_only_fields = ["room"]
+
+    def validate(self, attrs):
+        """Check the dates, then the room's other blocks and its reservations."""
+        room = self.context["room"]
+        start, end = attrs["start_date"], attrs["end_date"]
+        if end <= start:
+            raise serializers.ValidationError(
+                {"end_date": ["The end date must be after the start date."]}
+            )
+        if start < hotel_today():
+            raise serializers.ValidationError(
+                {"start_date": ["The start date can't be in the past."]}
+            )
+        clash = room.blocks.filter(start_date__lt=end, end_date__gt=start).first()
+        if clash is not None:
+            raise serializers.ValidationError(
+                f"{room} is already blocked from {clash.start_date:%b} {clash.start_date.day} "
+                f"to {clash.end_date:%b} {clash.end_date.day}."
+            )
+        try:
+            RoomBlock(room=room, **attrs).clean()
+        except DjangoValidationError as error:
+            raise serializers.ValidationError(error.messages) from error
+        return attrs
 
 
 class RoomSerializer(ModelCleanMixin, serializers.ModelSerializer):

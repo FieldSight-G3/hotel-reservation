@@ -1,12 +1,14 @@
 <script setup>
 /**
- * Hotel Managers add, edit, deactivate and delete rooms (#10, ROOM-1). Inactive rooms stay listed
- * here but guests can't book them. A room with reservations can't be deleted, only deactivated.
+ * Hotel Managers add, edit, deactivate and delete rooms (#10, ROOM-1), and block a room's dates
+ * (ROOM-2c). Inactive rooms stay listed here but guests can't book them. A room with
+ * reservations can't be deleted, only deactivated.
  */
 import { computed, ref } from 'vue'
 
 import FormAlerts from '@/components/FormAlerts.vue'
 import ManageTabs from '@/components/manage/ManageTabs.vue'
+import RoomBlocksDialog from '@/components/manage/RoomBlocksDialog.vue'
 import RoomDialog from '@/components/manage/RoomDialog.vue'
 import { useDeleteRoom, useRooms, useSaveRoom } from '@/composables/useRooms'
 import { toFormErrors } from '@/utils/errors'
@@ -70,6 +72,14 @@ function openEdit(room) {
 function onSaved(saved) {
   notice.value = editing.value.room ? `Room ${saved.number} saved.` : `Room ${saved.number} added.`
   editing.value = null
+}
+
+/** The room whose blocks dialog is open. */
+const blocking = ref(null)
+
+function openBlocks(room) {
+  clearMessages()
+  blocking.value = room
 }
 
 function setActive(room, isActive) {
@@ -216,6 +226,15 @@ function closeDelete() {
                 <v-btn
                   variant="text"
                   size="small"
+                  :aria-label="`Block dates for room ${room.number}`"
+                  data-test="block-dates"
+                  @click="openBlocks(room)"
+                >
+                  Block dates
+                </v-btn>
+                <v-btn
+                  variant="text"
+                  size="small"
                   :disabled="toggle.isPending.value"
                   :aria-label="`${room.is_active ? 'Make inactive' : 'Make active'}: room ${room.number}`"
                   data-test="toggle-active"
@@ -246,6 +265,7 @@ function closeDelete() {
     </template>
 
     <RoomDialog v-if="editing" :room="editing.room" @close="editing = null" @saved="onSaved" />
+    <RoomBlocksDialog v-if="blocking" :room="blocking" @close="blocking = null" />
 
     <v-dialog :model-value="Boolean(deleting)" max-width="420" @update:model-value="closeDelete">
       <v-card v-if="deleting" data-test="delete-dialog">

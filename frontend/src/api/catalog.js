@@ -133,3 +133,41 @@ export function updateRoom(id, changes) {
 export function deleteRoom(id) {
   return apiFetch(`/api/rooms/${id}/`, { method: 'DELETE' })
 }
+
+/**
+ * @typedef {object} RoomBlock
+ * @property {number} id
+ * @property {number} room The room's id.
+ * @property {string} start_date The first closed night, `YYYY-MM-DD`.
+ * @property {string} end_date The day the room can be booked again, `YYYY-MM-DD`.
+ * @property {string} reason May be empty.
+ */
+
+/**
+ * A room's current and upcoming blocks, by start date. Managers and Admins only.
+ * @param {number} roomId The room.
+ * @returns {Promise<RoomBlock[]>} The blocks.
+ */
+export function fetchRoomBlocks(roomId) {
+  return apiFetch(`/api/rooms/${roomId}/blocks/`)
+}
+
+/**
+ * Close a room for some dates. The API refuses dates that overlap a booking or another block.
+ * @param {number} roomId The room.
+ * @param {Pick<RoomBlock, 'start_date' | 'end_date' | 'reason'>} block The dates and reason.
+ * @returns {Promise<RoomBlock>} The saved block.
+ */
+export function createRoomBlock(roomId, block) {
+  return apiFetch(`/api/rooms/${roomId}/blocks/`, { method: 'POST', body: JSON.stringify(block) })
+}
+
+/**
+ * Remove a block, so the room can be booked for those dates again.
+ * @param {number} roomId The room.
+ * @param {number} blockId The block.
+ * @returns {Promise<null>} Nothing.
+ */
+export function deleteRoomBlock(roomId, blockId) {
+  return apiFetch(`/api/rooms/${roomId}/blocks/${blockId}/`, { method: 'DELETE' })
+}
